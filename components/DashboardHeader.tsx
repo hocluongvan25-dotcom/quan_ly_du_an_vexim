@@ -17,7 +17,7 @@ export function DashboardHeader({ user }: { user: SessionUser }) {
         </div>
       </div>
       <div className="flex items-center gap-3 ml-auto">
-        <NotificationBell />
+        <NotificationBell isAdmin={user.role === "admin"} />
         <LanguageSwitcher size="sm" />
         <div className="text-right text-xs text-navy-900/50 hidden sm:block">{user.email}</div>
       </div>

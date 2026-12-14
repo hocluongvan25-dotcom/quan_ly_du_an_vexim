@@ -1,3 +1,4 @@
+import { canAccessOwned } from "@/lib/data-access";
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { createServiceContract, listServiceContracts, isCrmSchemaError } from "@/lib/db";
@@ -20,7 +21,8 @@ export async function GET(req: NextRequest) {
       status: sp.get("status") || undefined,
       q: sp.get("q") || undefined,
     });
-    return NextResponse.json({ items, count: items.length });
+    const visible = items.filter((item) => canAccessOwned(user, item.created_by));
+    return NextResponse.json({ items: visible, count: visible.length });
   } catch (e) {
     if (isCrmSchemaError(e)) return NextResponse.json({ items: [], count: 0, warning: MIGRATION_HINT });
     return handleApiError(e);

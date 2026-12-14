@@ -22,7 +22,8 @@ export async function GET(req: NextRequest) {
     const stage_filter = (sp.get("stage") as "open" | "won" | "lost" | "all") || "all";
 
     let owner_id: number | null | undefined;
-    if (ownerParam) owner_id = Number(ownerParam);
+    if (user.role !== "admin") owner_id = user.id;
+    else if (ownerParam) owner_id = Number(ownerParam);
     else if (scope === "mine") owner_id = user.id;
 
     const items = await listCrmOpportunities({ pipeline_key, owner_id, q, stage_filter });

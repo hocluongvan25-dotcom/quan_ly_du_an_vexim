@@ -141,6 +141,7 @@ create table if not exists public.consultation_leads (
 -- Companies / Business Profiles (official DB)
 create table if not exists public.companies (
   id bigint generated always as identity primary key,
+  created_by bigint references public.staff_users(id),
   company_name text unique not null,
   email text not null default '',
   phone text not null default '',

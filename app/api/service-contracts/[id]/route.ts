@@ -1,3 +1,4 @@
+import { canAccessOwned } from "@/lib/data-access";
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import {
@@ -17,7 +18,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
     const user = getSession();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     const item = await getServiceContract(Number(params.id));
-    if (!item) return NextResponse.json({ error: "Không tìm thấy hợp đồng." }, { status: 404 });
+    if (!item || !canAccessOwned(user, item.created_by)) return NextResponse.json({ error: "Không tìm thấy hợp đồng." }, { status: 404 });
     return NextResponse.json({ item });
   } catch (e) {
     return handleApiError(e);
@@ -30,6 +31,8 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     const user = getSession();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     const id = Number(params.id);
+    const current = await getServiceContract(id);
+    if (!current || !canAccessOwned(user, current.created_by)) return NextResponse.json({ error: "Không tìm thấy hợp đồng." }, { status: 404 });
     const body = await req.json().catch(() => ({}));
     const action = String(body.action || "");
     if (action === "activate") {

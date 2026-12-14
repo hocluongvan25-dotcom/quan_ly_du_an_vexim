@@ -1,3 +1,4 @@
+import { canAccessOwned } from "@/lib/data-access";
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import {
@@ -64,14 +65,14 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         const same = existing.find(
           (c) => normCompany(c.company_name || "") === normCompany(updated.company_name || "")
         );
-        if (same) {
+        if (same && canAccessOwned(user, same.created_by)) {
           autoContract = {
             id: same.id,
             contract_no: same.contract_no,
             started_at: String(same.started_at).slice(0, 10),
             cycle_months: same.cycle_months,
           };
-        } else {
+        } else if (!same) {
           const cid = await createServiceContract(
             {
               service_type: pipeKey,

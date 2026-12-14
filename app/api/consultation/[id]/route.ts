@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getLead, updateLeadStatus, deleteLead } from "@/lib/db";
-import { getSession, requireAdmin as requireAdminAuth } from "@/lib/auth";
+import { getSession } from "@/lib/auth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -8,6 +8,7 @@ export const dynamic = "force-dynamic";
 async function requireAdmin() {
   const user = getSession();
   if (!user) throw new Error("Unauthorized");
+  if (user.role !== "admin") throw new Error("Forbidden");
   return user;
 }
 
@@ -19,7 +20,7 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
     if (!lead) return NextResponse.json({ error: "Not found" }, { status: 404 });
     return NextResponse.json(lead);
   } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: e.message === "Unauthorized" ? 401 : 500 });
+    return NextResponse.json({ error: e.message }, { status: e.message === "Unauthorized" ? 401 : e.message === "Forbidden" ? 403 : 500 });
   }
 }
 
@@ -35,7 +36,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     await updateLeadStatus(id, status);
     return NextResponse.json({ success: true });
   } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: e.message === "Unauthorized" ? 401 : 500 });
+    return NextResponse.json({ error: e.message }, { status: e.message === "Unauthorized" ? 401 : e.message === "Forbidden" ? 403 : 500 });
   }
 }
 
@@ -47,6 +48,6 @@ export async function DELETE(_: NextRequest, { params }: { params: { id: string 
     await deleteLead(id);
     return NextResponse.json({ success: true });
   } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: e.message === "Unauthorized" ? 401 : 500 });
+    return NextResponse.json({ error: e.message }, { status: e.message === "Unauthorized" ? 401 : e.message === "Forbidden" ? 403 : 500 });
   }
 }

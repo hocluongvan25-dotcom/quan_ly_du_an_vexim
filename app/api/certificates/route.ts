@@ -1,3 +1,4 @@
+import { canAccessOwned } from "@/lib/data-access";
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { createCertificate, listCertificates, type CertificateWriteMeta } from "@/lib/db";
@@ -7,12 +8,13 @@ import { droppedColumnsWarning } from "@/lib/db-supabase";
 import { isInvalidValidityInput, isValidDunsCode, resolveValidityYears } from "@/lib/types";
 
 export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
     const user = getSession();
     if (!user) return NextResponse.json({ error: "UNAUTHORIZED" }, { status: 401 });
-    return NextResponse.json({ items: await listCertificates() });
+    return NextResponse.json({ items: (await listCertificates()).filter((item) => canAccessOwned(user, item.created_by)) });
   } catch (e) {
     return handleApiError(e);
   }

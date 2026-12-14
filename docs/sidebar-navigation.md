@@ -7,7 +7,7 @@
 - Menu có thêm mục **Báo Giá Dịch Vụ** (`/dashboard/bao-gia`) cho cả admin và specialist, đứng cạnh «Hợp Đồng Dịch Vụ»; trang con `/dashboard/bao-gia/[id]` và `/dashboard/bao-gia/moi` vẫn đánh dấu đúng mục đang chọn.
 - Menu có thêm mục **Bảng Giá Dịch Vụ** (`/dashboard/bao-gia/bang-gia`, chỉ admin) để chỉnh đơn giá dịch vụ trong app; khi đang ở trang này thì mục cha «Báo Giá Dịch Vụ» không sáng (mục con là nơi duy nhất được đánh dấu).
 - Quyền và đường dẫn chức năng không thay đổi; specialist không thấy menu chỉ dành cho admin. Mục đang chọn cũng được đánh dấu ở các trang con của dịch vụ/kế toán/doanh nghiệp.
-- Không cần migration database hoặc thay đổi dữ liệu nghiệp vụ.
+- Thay đổi sidebar này không yêu cầu migration; phân quyền dữ liệu dùng migration riêng `20261214_company_owner.sql`.
 
 Kiểm tra tự động: `node --test tests/sidebar.test.cjs`; kiểm tra toàn bộ: `node --test tests/*.test.cjs`, `npx tsc --noEmit`, `npm run build`.
 

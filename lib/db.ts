@@ -172,6 +172,7 @@ export async function createCompany(input: {
   address?: string;
   contact_person?: string;
   notes?: string;
+  created_by?: number | null;
 }) {
   return isSupabaseEnabled() ? cloud.createCompany(input) : sqlite.createCompany(input);
 }
@@ -199,8 +200,8 @@ export async function getCompanyStats(companyName: string) {
   return isSupabaseEnabled() ? cloud.getCompanyStats(companyName) : sqlite.getCompanyStats(companyName);
 }
 
-export async function listExpiryNotifications(limit = 100) {
-  return isSupabaseEnabled() ? cloud.listExpiryNotifications(limit) : sqlite.listExpiryNotifications(limit);
+export async function listExpiryNotifications(limit = 100, ownerId?: number) {
+  return isSupabaseEnabled() ? cloud.listExpiryNotifications(limit, ownerId) : sqlite.listExpiryNotifications(limit, ownerId);
 }
 
 export async function getExpiryNotificationsForCertificate(certId: number) {
@@ -334,7 +335,7 @@ export async function listCrmChecklists(opportunityId: number) {
   return isSupabaseEnabled() ? cloud.listCrmChecklists(opportunityId) : sqlite.listCrmChecklists(opportunityId);
 }
 
-export async function crmDashboard(filter: { pipeline_key?: string; scope_user_id?: number | null } = {}) {
+export async function crmDashboard(filter: { pipeline_key?: string; scope_user_id?: number | null; owner_user_id?: number } = {}) {
   return isSupabaseEnabled() ? cloud.crmDashboard(filter) : sqlite.crmDashboard(filter);
 }
 

@@ -71,7 +71,7 @@ function followupLabel(days: number | null): string {
   return `Còn ${days} ngày`;
 }
 
-export function NotificationBell() {
+export function NotificationBell({ isAdmin }: { isAdmin: boolean }) {
   const router = useRouter();
   const [followups, setFollowups] = useState<FollowupItem[]>([]);
   const [records, setRecords] = useState<RecordItem[]>([]);
@@ -280,7 +280,7 @@ export function NotificationBell() {
                   ["followups", `⏰ Hẹn (${counts.followups})`],
                   ["records", `📁 Hồ sơ (${counts.missingRecords || 0})`],
                   ["alerts", `🚨 Cảnh báo (${counts.alerts})`],
-                  ["leads", `🔔 Leads (${unseenLeads})`],
+                  ...(isAdmin ? [["leads", `🔔 Leads (${unseenLeads})`] as [Tab, string]] : []),
                 ] as Array<[Tab, string]>
               ).map(([k, label]) => (
                 <button

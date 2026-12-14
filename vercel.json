@@ -2,7 +2,7 @@
   "framework": "nextjs",
   "crons": [
     {
-      "path": "/api/cron/expiry-check?secret=${CRON_SECRET}",
+      "path": "/api/cron/expiry-check",
       "schedule": "0 2 * * *"
     }
   ]

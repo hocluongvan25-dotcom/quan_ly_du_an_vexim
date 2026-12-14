@@ -352,6 +352,9 @@ function migrate(db: DatabaseSync) {
     CREATE INDEX IF NOT EXISTS crm_activities_opp_idx ON crm_activities (opportunity_id, created_at DESC);
   `);
 
+  const companyColumns = db.prepare("PRAGMA table_info(companies)").all() as Array<{ name: string }>;
+  if (!companyColumns.some((c) => c.name === "created_by")) db.exec("ALTER TABLE companies ADD COLUMN created_by INTEGER REFERENCES users(id)");
+
   const invoiceColumns = db.prepare("PRAGMA table_info(invoices)").all() as Array<{ name: string }>;
   if (!invoiceColumns.some((column) => column.name === "contract_no")) {
     db.exec("ALTER TABLE invoices ADD COLUMN contract_no TEXT NOT NULL DEFAULT ''");
@@ -993,11 +996,12 @@ export function createCertificate(input: {
     const existing = getCompanyByName(input.company_name.trim());
     if (!existing && input.company_name.trim()) {
       createCompany({
+        created_by: input.created_by,
         company_name: input.company_name.trim(),
         email: (input.company_email || "").trim(),
         address: (input.company_address || "").trim(),
       });
-    } else if (existing && (input.company_email?.trim() || input.company_address?.trim())) {
+    } else if (existing && existing.created_by === input.created_by && (input.company_email?.trim() || input.company_address?.trim())) {
       // Cập nhật email/địa chỉ khi khác; danh bạ chỉ nhận địa chỉ khi còn trống
       const nextAddress = input.company_address?.trim() ? (existing.address || input.company_address.trim()) : existing.address;
       if (!existing.email || existing.email !== (input.company_email || "").trim() || nextAddress !== existing.address) {
@@ -1017,15 +1021,16 @@ export function createCertificate(input: {
   return Number(info.lastInsertRowid);
 }
 
-function syncCertificateCompany(input: { company_name: string; company_email: string; company_address?: string }) {
+function syncCertificateCompany(input: { company_name: string; company_email: string; company_address?: string }, createdBy: number) {
   try {
     const existing = getCompanyByName(input.company_name.trim());
     if (!existing && input.company_name.trim()) {
       createCompany({
+        created_by: createdBy,
         company_name: input.company_name.trim(),
         email: input.company_email,
       });
-    } else if (existing && input.company_email) {
+    } else if (existing && existing.created_by === createdBy && input.company_email) {
       updateCompany(existing.id, {
         company_name: existing.company_name,
         email: input.company_email || existing.email,
@@ -1056,7 +1061,7 @@ export function updateCertificate(id: number, input: CertificateInput, expectedU
     .run(...certificateFields.map((f) => changes[f]), certificateUpdatedAt(current), id);
 
   // Sync to companies
-  syncCertificateCompany(changes);
+  syncCertificateCompany(changes, current.created_by);
 }
 
 // Legacy confirmation uses the same approval workflow; it cannot bypass pending changes.
@@ -1076,7 +1081,7 @@ export function publishCertificate(id: number, expectedUpdatedAt?: string) {
     pending_changes = NULL, status = 'published', validity_confirmed = 1,
     published_at = COALESCE(published_at, ?), revenue_recorded = 1, updated_at = ? WHERE id = ?`)
     .run(...certificateFields.map((f) => approved[f]), new Date().toISOString(), certificateUpdatedAt(current), id);
-  syncCertificateCompany(approved);
+  syncCertificateCompany(approved, current.created_by);
   return getCertificate(id)!;
 }
 
@@ -1193,6 +1198,7 @@ export function deleteLead(id: number) {
 
 export type Company = {
   id: number;
+  created_by?: number | null;
   company_name: string;
   email: string;
   phone: string;
@@ -1255,12 +1261,13 @@ export function createCompany(input: {
   address?: string;
   contact_person?: string;
   notes?: string;
+  created_by?: number | null;
 }) {
   if (!input.company_name?.trim()) throw new Error("COMPANY_NAME_REQUIRED");
   const info = db()
     .prepare(
-      `INSERT INTO companies (company_name, email, phone, tax_code, address, contact_person, notes)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO companies (company_name, email, phone, tax_code, address, contact_person, notes, created_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .run(
       input.company_name.trim(),
@@ -1269,7 +1276,8 @@ export function createCompany(input: {
       (input.tax_code || "").trim(),
       (input.address || "").trim(),
       (input.contact_person || "").trim(),
-      (input.notes || "").trim()
+      (input.notes || "").trim(),
+      input.created_by ?? null
     );
   return Number(info.lastInsertRowid);
 }
@@ -1344,12 +1352,11 @@ export type ExpiryNotification = {
   created_at: string;
 };
 
-export function listExpiryNotifications(limit = 100): ExpiryNotification[] {
-  return plain(
-    db()
-      .prepare(`SELECT * FROM expiry_notifications ORDER BY sent_at DESC, id DESC LIMIT ?`)
-      .all(limit)
-  ) as ExpiryNotification[];
+export function listExpiryNotifications(limit = 100, ownerId?: number): ExpiryNotification[] {
+  if (ownerId !== undefined) {
+    return plain(db().prepare(`SELECT n.* FROM expiry_notifications n JOIN certificates c ON c.id = n.certificate_id WHERE c.created_by = ? ORDER BY n.sent_at DESC, n.id DESC LIMIT ?`).all(ownerId, limit)) as ExpiryNotification[];
+  }
+  return plain(db().prepare(`SELECT * FROM expiry_notifications ORDER BY sent_at DESC, id DESC LIMIT ?`).all(limit)) as ExpiryNotification[];
 }
 
 export function getExpiryNotificationsForCertificate(certId: number): ExpiryNotification[] {
@@ -1863,8 +1870,8 @@ export type CrmDashboard = {
   trend: Array<{ month: string; created: number; won: number; wonValue: number; lost: number }>;
 };
 
-export function crmDashboard(filter: { pipeline_key?: string; scope_user_id?: number | null } = {}): CrmDashboard {
-  const items = listCrmOpportunities({ pipeline_key: filter.pipeline_key });
+export function crmDashboard(filter: { pipeline_key?: string; scope_user_id?: number | null; owner_user_id?: number } = {}): CrmDashboard {
+  const items = listCrmOpportunities({ pipeline_key: filter.pipeline_key, owner_id: filter.owner_user_id });
   const pipes = listCrmPipelines().filter((p) => !filter.pipeline_key || p.key === filter.pipeline_key);
   const monthPrefix = new Date().toISOString().slice(0, 7); // YYYY-MM
 
@@ -1913,8 +1920,9 @@ export function crmDashboard(filter: { pipeline_key?: string; scope_user_id?: nu
      JOIN crm_stages s ON s.id = h.from_stage_id
      JOIN crm_pipelines p ON p.id = s.pipeline_id
      WHERE h.from_stage_id IS NOT NULL AND h.duration_days > 0
+     ${filter.owner_user_id ? "AND h.opportunity_id IN (SELECT id FROM crm_opportunities WHERE owner_id = ?)" : ""}
      ${filter.pipeline_key ? "AND p.key = ?" : ""}`
-  ).all(...(filter.pipeline_key ? [filter.pipeline_key] : [])) as any[];
+  ).all(...(filter.owner_user_id ? [filter.owner_user_id] : []), ...(filter.pipeline_key ? [filter.pipeline_key] : [])) as any[];
   const agg = new Map<string, { pipeline_key: string; pipeline_name: string; stage_key: string; stage_name: string; total: number; n: number }>();
   for (const r of histRows) {
     const k = `${r.pipe_key}:${r.stage_key}`;
@@ -1952,9 +1960,10 @@ export function crmDashboard(filter: { pipeline_key?: string; scope_user_id?: nu
      JOIN crm_stages f ON f.id = h.from_stage_id
      JOIN crm_pipelines p ON p.id = t.pipeline_id
      WHERE t.is_lost = 1
+     ${filter.owner_user_id ? "AND h.opportunity_id IN (SELECT id FROM crm_opportunities WHERE owner_id = ?)" : ""}
      ${filter.pipeline_key ? "AND p.key = ?" : ""}
      GROUP BY p.key, p.name, f.name ORDER BY c DESC`
-  ).all(...(filter.pipeline_key ? [filter.pipeline_key] : [])) as any[];
+  ).all(...(filter.owner_user_id ? [filter.owner_user_id] : []), ...(filter.pipeline_key ? [filter.pipeline_key] : [])) as any[];
   const dropoff = plain(dropRows).map((r: any) => ({
     pipeline_key: String(r.pipe_key), pipeline_name: String(r.pipe_name),
     from_stage: String(r.from_stage), count: Number(r.c),

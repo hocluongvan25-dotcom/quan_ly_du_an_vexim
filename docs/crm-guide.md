@@ -46,7 +46,7 @@ single source of truth, tự đồng bộ vào DB mỗi lần khởi động.
 
 | | Admin | Specialist (Sale) |
 |---|---|---|
-| Xem dashboard/Kanban/chi tiết | Tất cả | Tất cả (minh bạch team) |
+| Xem dashboard/Kanban/chi tiết | Tất cả | Chỉ cơ hội được gán làm Owner |
 | Tạo cơ hội | ✅ (gán owner tùy ý) | ✅ (mặc định mình là owner) |
 | Sửa / chuyển giai đoạn / ghi hoạt động | Mọi cơ hội | Chỉ cơ hội mình là Owner |
 | Đổi Owner | ✅ | ❌ |

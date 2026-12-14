@@ -1,3 +1,4 @@
+import { canAccessOwned } from "@/lib/data-access";
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import {
@@ -48,7 +49,7 @@ export async function GET(req: NextRequest) {
     const user = getSession();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     const sp = req.nextUrl.searchParams;
-    const scope = sp.get("scope") || (user.role === "admin" ? "all" : "mine");
+    const scope = user.role === "admin" ? (sp.get("scope") || "all") : "mine";
 
     let opps: CrmOpportunityEnriched[] = [];
     try {
@@ -91,10 +92,10 @@ export async function GET(req: NextRequest) {
           if (!isCrmSchemaError(e)) throw e;
         }
         const haveCert = new Set(
-          (certs || []).map((c) => `${c.standard}|${normCompany(c.company_name || "")}`)
+          (certs || []).filter((c) => canAccessOwned(user, c.created_by)).map((c) => `${c.standard}|${normCompany(c.company_name || "")}`)
         );
         const haveContract = new Set(
-          (contracts || []).map((c) => `${c.service_type}|${normCompany(c.company_name || "")}`)
+          (contracts || []).filter((c) => canAccessOwned(user, c.created_by)).map((c) => `${c.service_type}|${normCompany(c.company_name || "")}`)
         );
         const hasDoc = (o: (typeof targets)[number]) => {
           const key = `${o.pipeline_key}|${normCompany(o.company_name || "")}`;
@@ -117,7 +118,7 @@ export async function GET(req: NextRequest) {
 
     let leads: any[] = [];
     try {
-      const all = await listLeads();
+      const all = user.role === "admin" ? await listLeads() : [];
       leads = all
         .filter((l) => l.status === "new")
         .sort((a, b) => (String(a.created_at) < String(b.created_at) ? 1 : -1));

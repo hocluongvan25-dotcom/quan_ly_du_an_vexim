@@ -1,9 +1,11 @@
+import { canAccessOwned, scopeCompanyStats } from "@/lib/data-access";
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { getCompany, updateCompany, deleteCompany, getCompanyStats, getCompanyByName } from "@/lib/db";
 import { handleApiError } from "@/lib/api-helpers";
 
 export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
 export async function GET(_: Request, { params }: { params: { id: string } }) {
   try {
@@ -12,8 +14,8 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
     const id = Number(params.id);
     if (!Number.isFinite(id)) return NextResponse.json({ error: "INVALID_ID" }, { status: 400 });
     const company = await getCompany(id);
-    if (!company) return NextResponse.json({ error: "NOT_FOUND" }, { status: 404 });
-    const stats = await getCompanyStats(company.company_name);
+    if (!company || !canAccessOwned(session, company.created_by)) return NextResponse.json({ error: "NOT_FOUND" }, { status: 404 });
+    const stats = scopeCompanyStats(session, await getCompanyStats(company.company_name));
     return NextResponse.json({ company, stats });
   } catch (e) {
     return handleApiError(e);
@@ -27,6 +29,8 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
     const id = Number(params.id);
     if (!Number.isFinite(id)) return NextResponse.json({ error: "INVALID_ID" }, { status: 400 });
 
+    const company = await getCompany(id);
+    if (!company || !canAccessOwned(session, company.created_by)) return NextResponse.json({ error: "NOT_FOUND" }, { status: 404 });
     const body = await req.json();
     const company_name = String(body.company_name || "").trim();
     if (!company_name) return NextResponse.json({ error: "COMPANY_NAME_REQUIRED" }, { status: 400 });
