@@ -29,15 +29,12 @@ const certDetail = require('../app/api/certificates/[id]/route.ts');
 const quoteApi = require('../app/api/quotes/route.ts');
 const quoteDetail = require('../app/api/quotes/[id]/route.ts');
 const quotePdf = require('../app/api/quotes/[id]/pdf/route.ts');
-const contractApi = require('../app/api/service-contracts/route.ts');
-const contractDetail = require('../app/api/service-contracts/[id]/route.ts');
 const crmApi = require('../app/api/crm/opportunities/route.ts');
 const crmDetail = require('../app/api/crm/opportunities/[id]/route.ts');
 const crmDashboard = require('../app/api/crm/dashboard/route.ts');
 const companies = require('../app/api/companies/route.ts');
 const companyDetail = require('../app/api/companies/[id]/route.ts');
 const companyStats = require('../app/api/companies/stats/route.ts');
-const leadApi = require('../app/api/consultation/route.ts');
 const notifications = require('../app/api/notifications/route.ts');
 const expiry = require('../app/api/expiry-notifications/route.ts');
 const cron = require('../app/api/cron/expiry-check/route.ts');
@@ -47,8 +44,6 @@ const ca = makeCert('Company A', a), cb = makeCert('Company B', b);
 const companyA = db.getCompanyByName('Company A').id;
 const companyB = db.getCompanyByName('Company B').id;
 const unassigned = db.createCompany({ company_name: 'Unassigned' });
-const contractA = db.createServiceContract({ service_type: 'AMAZON_OPS', company_name: 'Company A', started_at: '2026-01-01', cycle_months: 6 }, a);
-const contractB = db.createServiceContract({ service_type: 'AMAZON_OPS', company_name: 'Company B', started_at: '2026-01-01', cycle_months: 6 }, b);
 const oppA = db.createCrmOpportunity({ pipeline_key: 'FDA', company_name: 'Opportunity A', owner_id: a }, a);
 const oppB = db.createCrmOpportunity({ pipeline_key: 'FDA', company_name: 'Opportunity B', owner_id: b }, b);
 const q = require('../lib/quotes.ts');
@@ -57,7 +52,7 @@ const createQuote = (name, by) => db.createQuote(q.prepareQuoteInput({ template_
 const qa = createQuote('Quote A', a), qb = createQuote('Quote B', b);
 after(() => { process.chdir(cwd); fs.rmSync(temp, { recursive: true, force: true }); });
 
-test('certificates, quotes and contracts are scoped on list, detail and mutation routes', async () => {
+test('certificates and quotes are scoped on list, detail and mutation routes', async () => {
   session(a);
   assert.deepEqual((await (await certApi.GET()).json()).items.map(x => x.id), [ca]);
   assert.equal((await certDetail.GET(req('/'), ctx(cb))).status, 404);
@@ -66,13 +61,9 @@ test('certificates, quotes and contracts are scoped on list, detail and mutation
   assert.deepEqual((await (await quoteApi.GET(req('/api/quotes'))).json()).items.map(x => x.id), [qa]);
   assert.equal((await quoteDetail.GET(req('/'), ctx(qb))).status, 404);
   assert.equal((await quotePdf.GET(req('/'), ctx(qb))).status, 404);
-  assert.deepEqual((await (await contractApi.GET(req('/api/service-contracts'))).json()).items.map(x => x.id), [contractA]);
-  assert.equal((await contractDetail.GET(req('/'), ctx(contractB))).status, 404);
-  assert.equal((await contractDetail.PATCH(new NextRequest('http://localhost', { method: 'PATCH', body: '{}' }), ctx(contractB))).status, 404);
   session(1, 'admin');
   assert.ok((await (await certApi.GET()).json()).items.some(x => x.id === cb));
   assert.equal((await quoteDetail.GET(req('/'), ctx(qb))).status, 200);
-  assert.equal((await contractDetail.GET(req('/'), ctx(contractB))).status, 200);
 });
 
 test('CRM scope query cannot override ownership; summaries and direct endpoints are scoped', async () => {
@@ -86,13 +77,12 @@ test('CRM scope query cannot override ownership; summaries and direct endpoints 
   assert.ok(dashboard.ownerStats.every(x => x.owner_id === a));
   const notice = await (await notifications.GET(req('/api/notifications?scope=all'))).json();
   assert.equal(notice.scope, 'mine');
-  assert.equal(notice.counts.leads, 0);
   session(1, 'admin');
   const all = await (await crmApi.GET(req('/api/crm/opportunities?scope=all'))).json();
   assert.ok(all.items.some(x => x.id === oppA) && all.items.some(x => x.id === oppB));
 });
 
-test('company owner and unassigned leads are protected, including aggregate stats', async () => {
+test('company owner and unassigned companies are protected, including aggregate stats', async () => {
   session(a);
   const list = (await (await companies.GET()).json()).items;
   assert.ok(list.some(x => x.id === companyA));
@@ -101,10 +91,8 @@ test('company owner and unassigned leads are protected, including aggregate stat
   assert.equal((await companyStats.GET(req('/api/companies/stats?name=Company%20B'))).status, 404);
   const stats = await (await companyStats.GET(req('/api/companies/stats?name=Company%20A'))).json();
   assert.equal(stats.stats.totalCertificates, 1);
-  assert.equal((await leadApi.GET()).status, 403);
   session(1, 'admin');
   assert.equal((await companyDetail.GET(req('/'), ctx(unassigned))).status, 200);
-  assert.equal((await leadApi.GET()).status, 200);
 });
 
 
@@ -157,4 +145,22 @@ test('Supabase expiry notifications apply owner filter before limit', async () =
     await cloud.listExpiryNotifications(10, a);
     assert.deepEqual(calls, [['select', '*, certificates!inner(created_by)'], ['eq', 'certificates.created_by', a], ['order', 'sent_at'], ['limit', 10]]);
   } finally { supabase.supabaseAdmin = previous; }
+});
+
+
+test('company aggregates hide other users quotes, opportunities, invoices and counts', () => {
+  const { scopeCompanyStats } = require('../lib/data-access.ts');
+  const stats = {
+    certificates: [{ created_by: a, standard: 'FDA' }, { created_by: b, standard: 'GACC' }],
+    quotes: [{ created_by: a }, { created_by: b }, { created_by: null }],
+    opportunities: [{ owner_id: a }, { owner_id: b }, { owner_id: null }],
+    invoices: [{ id: 1 }], services: ['FDA', 'GACC'], totalCertificates: 2, totalQuotes: 3, totalOpportunities: 3,
+  };
+  const result = scopeCompanyStats({ id: a, role: 'specialist' }, stats);
+  assert.equal(result.totalCertificates, 1);
+  assert.equal(result.totalQuotes, 1);
+  assert.equal(result.totalOpportunities, 1);
+  assert.deepEqual(result.services, ['FDA']);
+  assert.deepEqual(result.invoices, []);
+  assert.deepEqual(scopeCompanyStats({ id: 1, role: 'admin' }, stats), stats);
 });

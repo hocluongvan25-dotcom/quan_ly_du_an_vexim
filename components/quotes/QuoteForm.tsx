@@ -316,7 +316,7 @@ export function QuoteForm({
                       checked={line.optional}
                       onChange={(e) => patchLine(index, { optional: e.target.checked })}
                     />
-                    Tùy chọn
+                    Không cộng vào tổng
                   </label>
                   <button
                     onClick={() => set("items", form.items.filter((_, i) => i !== index))}
@@ -377,7 +377,7 @@ export function QuoteForm({
             </div>
             {totals.optional_total > 0 && (
               <div className="mt-1 text-[10px] italic text-navy-900/60">
-                Tùy chọn cộng thêm: {formatMoney(totals.optional_total)} ₫
+                Dòng chưa cộng vào tổng: {formatMoney(totals.optional_total)} ₫
               </div>
             )}
           </div>
@@ -451,7 +451,7 @@ export function QuoteForm({
         <button
           onClick={submit}
           disabled={busy || !form.company_name.trim()}
-          className="rounded-xl bg-teal-500 px-5 py-3 text-sm font-extrabold text-navy-950 disabled:opacity-50"
+          className="rounded-xl bg-teal-500 px-5 py-3 text-sm font-extrabold text-white disabled:opacity-50"
         >
           {busy ? "Đang lưu…" : "Lưu báo giá"}
         </button>
