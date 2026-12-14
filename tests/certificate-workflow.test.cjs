@@ -243,12 +243,13 @@ test('renewal cannot bypass approval of drafts or pending edits', () => {
   assert.throws(() => db.renewCertificate(id), /APPROVAL_REQUIRED/);
 });
 
-test('API: staff may edit but cannot publish/confirm/renew, admin must review current version', async () => {
-  const id = create();
+test('API: owner may edit but cannot publish/confirm/renew, admin must review current version', async () => {
+  const owner = db.createUser({ email: 'owner@example.test', name: 'Owner', password: 'Password123!', role: 'specialist' });
+  const id = create({ created_by: owner });
   const original = db.publishCertificate(id);
   session = null;
   assert.equal((await put(id, input)).status, 401);
-  session = { id: 2, role: 'specialist' };
+  session = { id: Number(owner), role: 'specialist' };
   for (const action of ['publish', 'confirm', 'renew']) {
     assert.equal((await put(id, { action, expected_updated_at: original.updated_at })).status, 403);
   }

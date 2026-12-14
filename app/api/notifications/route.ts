@@ -1,3 +1,4 @@
+import { canAccessOwned } from "@/lib/data-access";
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { listCrmOpportunities, listCertificates, isCrmSchemaError } from "@/lib/db";
@@ -38,7 +39,7 @@ export async function GET(req: NextRequest) {
     const user = getSession();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     const sp = req.nextUrl.searchParams;
-    const scope = sp.get("scope") || (user.role === "admin" ? "all" : "mine");
+    const scope = user.role === "admin" ? (sp.get("scope") || "all") : "mine";
 
     let openOpps: CrmOpportunityEnriched[] = [];
     try {
@@ -69,7 +70,7 @@ export async function GET(req: NextRequest) {
       );
       if (targets.length) {
         const certificates = await listCertificates().catch(() => [] as Awaited<ReturnType<typeof listCertificates>>);
-        const haveCert = new Set(certificates.map((cert) => `${cert.standard}|${normCompany(cert.company_name || "")}`));
+        const haveCert = new Set(certificates.filter((cert) => canAccessOwned(user, cert.created_by)).map((cert) => `${cert.standard}|${normCompany(cert.company_name || "")}`));
         const today = todayUtcIso();
         missingRecords = targets
           .filter((opp) => !haveCert.has(`${opp.pipeline_key}|${normCompany(opp.company_name || "")}`))

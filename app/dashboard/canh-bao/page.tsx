@@ -31,6 +31,7 @@ export default function ExpiryAlertsPage() {
   const [expiring, setExpiring] = useState<ExpiringCert[]>([]);
   const [loading, setLoading] = useState(true);
   const [scanning, setScanning] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [lastResult, setLastResult] = useState<any>(null);
   const [threshold, setThreshold] = useState(90);
 
@@ -50,6 +51,10 @@ export default function ExpiryAlertsPage() {
   useEffect(() => {
     fetchData();
   }, [threshold]);
+
+  useEffect(() => {
+    fetch("/api/auth/me").then((r) => r.json()).then((d) => setIsAdmin(d.user?.role === "admin")).catch(() => {});
+  }, []);
 
   const handleScan = async () => {
     setScanning(true);
@@ -107,14 +112,14 @@ export default function ExpiryAlertsPage() {
             <option value={90}>90 ngày tới</option>
             <option value={365}>1 năm tới</option>
           </select>
-          <button
+          {isAdmin && <button
             onClick={handleScan}
             disabled={scanning}
             className="inline-flex items-center gap-2 rounded-xl bg-navy-900 px-5 py-2.5 text-sm font-semibold text-white shadow-lift hover:bg-black disabled:opacity-50"
           >
             {scanning ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
             {scanning ? "Đang quét..." : "Quét & Gửi Cảnh Báo"}
-          </button>
+          </button>}
         </div>
       </div>
 

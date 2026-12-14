@@ -28,7 +28,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
     const id = parseId(params.id);
     if (!id) return NextResponse.json({ error: "Mã báo giá không hợp lệ." }, { status: 400 });
     const item = await getQuote(id);
-    if (!item) return NextResponse.json({ error: "Không tìm thấy báo giá." }, { status: 404 });
+    if (!item || !canManage(user, item)) return NextResponse.json({ error: "Không tìm thấy báo giá." }, { status: 404 });
     return NextResponse.json({ item });
   } catch (e) {
     if (isCrmSchemaError(e)) return NextResponse.json({ error: MIGRATION_HINT }, { status: 500 });

@@ -442,6 +442,8 @@ test('nội dung gửi khách và PDF: đủ số tiền, bằng chữ, dịch v
   assert.equal(Buffer.from(pdf.slice(0, 5)).toString(), '%PDF-');
 
   session = { id: STAFF_B, role: 'specialist', name: 'Nhân viên B' };
+  assert.equal((await pdfApi.GET(new Request('http://test'), ctx(id))).status, 404);
+  session = { id: ADMIN, role: 'admin', name: 'Test Admin' };
   const delivered = await pdfApi.GET(new Request('http://test'), ctx(id));
   assert.equal(delivered.status, 200);
   assert.equal(delivered.headers.get('Content-Type'), 'application/pdf');

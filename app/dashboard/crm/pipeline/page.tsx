@@ -167,12 +167,12 @@ function PipelineBoard() {
           >
             Của tôi
           </button>
-          <button
+          {me?.role === "admin" && <button
             onClick={() => setScope("all")}
             className={`rounded-full px-3 py-1.5 text-xs font-bold ${scope === "all" ? "bg-navy-900 text-white" : "text-slate-600 hover:bg-slate-100"}`}
           >
             Cả team
-          </button>
+          </button>}
         </div>
         <div className="relative ml-auto">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />

@@ -15,7 +15,7 @@ export async function GET(req: NextRequest) {
     const user = getSession();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     const pipeline_key = req.nextUrl.searchParams.get("pipeline") || undefined;
-    const data = await crmDashboard({ pipeline_key, scope_user_id: user.id });
+    const data = await crmDashboard({ pipeline_key, scope_user_id: user.id, owner_user_id: user.role === "admin" ? undefined : user.id });
     return NextResponse.json({ ...data, me: { id: user.id, role: user.role } });
   } catch (e) {
     if (isCrmSchemaError(e)) {

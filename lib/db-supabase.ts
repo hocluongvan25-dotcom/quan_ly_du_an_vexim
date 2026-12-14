@@ -496,8 +496,8 @@ export async function createCertificate(input: {
   try {
     const existing = await getCompanyByName(input.company_name.trim());
     if (!existing && input.company_name.trim()) {
-      await createCompany({ company_name: input.company_name.trim(), email: (input.company_email || "").trim(), address: (input.company_address || "").trim() });
-    } else if (existing && (input.company_email?.trim() || input.company_address?.trim())) {
+      await createCompany({ created_by: input.created_by, company_name: input.company_name.trim(), email: (input.company_email || "").trim(), address: (input.company_address || "").trim() });
+    } else if (existing && existing.created_by === input.created_by && (input.company_email?.trim() || input.company_address?.trim())) {
       await updateCompany(existing.id, {
         company_name: existing.company_name,
         email: (input.company_email || "").trim() || existing.email,
@@ -512,12 +512,12 @@ export async function createCertificate(input: {
   return Number((data as any)?.id ?? 0);
 }
 
-async function syncCertificateCompany(input: { company_name: string; company_email: string; company_address?: string }) {
+async function syncCertificateCompany(input: { company_name: string; company_email: string; company_address?: string }, createdBy: number) {
   try {
     const existing = await getCompanyByName(input.company_name.trim());
     if (!existing && input.company_name.trim()) {
-      await createCompany({ company_name: input.company_name.trim(), email: input.company_email, address: input.company_address || "" });
-    } else if (existing && (input.company_email || input.company_address?.trim())) {
+      await createCompany({ created_by: createdBy, company_name: input.company_name.trim(), email: input.company_email, address: input.company_address || "" });
+    } else if (existing && existing.created_by === createdBy && (input.company_email || input.company_address?.trim())) {
       await updateCompany(existing.id, {
         company_name: existing.company_name,
         email: input.company_email || existing.email,
@@ -549,7 +549,7 @@ export async function updateCertificate(id: number, input: CertificateInput, exp
   if (error) assertNoSupabaseError(error, "certificates");
   if (!data) throw new Error("CONFLICT");
   if (current.status !== "draft") return;
-  await syncCertificateCompany(changes);
+  await syncCertificateCompany(changes, current.created_by);
 }
 
 export async function confirmValidity(id: number) {
@@ -575,7 +575,7 @@ export async function publishCertificate(id: number, expectedUpdatedAt?: string,
   );
   if (error) assertNoSupabaseError(error, "certificates");
   if (!data) throw new Error("CONFLICT");
-  await syncCertificateCompany(approved);
+  await syncCertificateCompany(approved, current.created_by);
   return (await getCertificate(id))!;
 }
 
@@ -623,6 +623,7 @@ export async function deleteCertificate(id: number) {
 
 export type Company = {
   id: number;
+  created_by?: number | null;
   company_name: string;
   email: string;
   phone: string;
@@ -637,6 +638,7 @@ export type Company = {
 function mapCompany(row: Record<string, unknown>): Company {
   return {
     id: Number(row.id),
+    created_by: row.created_by == null ? null : Number(row.created_by),
     company_name: String(row.company_name || ""),
     email: String(row.email || ""),
     phone: String(row.phone || ""),
@@ -737,11 +739,13 @@ export async function createCompany(input: {
   address?: string;
   contact_person?: string;
   notes?: string;
+  created_by?: number | null;
 }): Promise<number> {
   if (!input.company_name?.trim()) throw new Error("COMPANY_NAME_REQUIRED");
   const { data, error } = await supabaseAdmin()
     .from("companies")
     .insert({
+      created_by: input.created_by ?? null,
       company_name: input.company_name.trim(),
       email: (input.email || "").trim(),
       phone: (input.phone || "").trim(),
@@ -847,15 +851,15 @@ function mapExpiryNotification(row: Record<string, unknown>): ExpiryNotification
   };
 }
 
-export async function listExpiryNotifications(limit = 100): Promise<ExpiryNotification[]> {
+export async function listExpiryNotifications(limit = 100, ownerId?: number): Promise<ExpiryNotification[]> {
   try {
-    const { data, error } = await supabaseAdmin()
+    let query = supabaseAdmin()
       .from("expiry_notifications")
-      .select("*")
-      .order("sent_at", { ascending: false })
-      .limit(limit);
+      .select(ownerId === undefined ? "*" : "*, certificates!inner(created_by)");
+    if (ownerId !== undefined) query = query.eq("certificates.created_by", ownerId);
+    const { data, error } = await query.order("sent_at", { ascending: false }).limit(limit);
     if (error) assertNoSupabaseError(error, "expiry_notifications");
-    return (data || []).map(mapExpiryNotification);
+    return ((data || []) as unknown as Record<string, unknown>[]).map(mapExpiryNotification);
   } catch (e: any) {
     if (String(e.message || "").includes("expiry_notifications")) return [];
     throw e;
@@ -1424,9 +1428,9 @@ export type CrmDashboardCloud = {
   trend: Array<{ month: string; created: number; won: number; wonValue: number; lost: number }>;
 };
 
-export async function crmDashboard(filter: { pipeline_key?: string; scope_user_id?: number | null } = {}): Promise<CrmDashboardCloud> {
+export async function crmDashboard(filter: { pipeline_key?: string; scope_user_id?: number | null; owner_user_id?: number } = {}): Promise<CrmDashboardCloud> {
   const sb = supabaseAdmin();
-  const items = await listCrmOpportunities({ pipeline_key: filter.pipeline_key });
+  const items = await listCrmOpportunities({ pipeline_key: filter.pipeline_key, owner_id: filter.owner_user_id });
   const pipes = (await listCrmPipelines()).filter((p) => !filter.pipeline_key || p.key === filter.pipeline_key);
   const monthPrefix = new Date().toISOString().slice(0, 7);
 
@@ -1478,7 +1482,9 @@ export async function crmDashboard(filter: { pipeline_key?: string; scope_user_i
   const { stageById, pipeById } = await crmStageMaps();
   const agg = new Map<string, { pipeline_key: string; pipeline_name: string; stage_key: string; stage_name: string; total: number; n: number }>();
   const drop = new Map<string, { pipeline_key: string; pipeline_name: string; from_stage: string; count: number }>();
+  const visibleOpportunityIds = new Set(items.map((o) => o.id));
   for (const r of histRows || []) {
+    if (filter.owner_user_id && !visibleOpportunityIds.has(Number((r as any).opportunity_id))) continue;
     const from = (r as any).from_stage_id ? stageById.get(Number((r as any).from_stage_id)) : undefined;
     const to = stageById.get(Number((r as any).to_stage_id));
     if (!to) continue;

@@ -1,9 +1,14 @@
+import { getSession } from "@/lib/auth";
 import { NextResponse } from "next/server";
 import { isSupabaseEnabled, supabaseAdmin } from "@/lib/supabase";
 
 export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
 export async function GET() {
+  const user = getSession();
+  if (!user) return NextResponse.json({ error: "UNAUTHORIZED" }, { status: 401 });
+  if (user.role !== "admin") return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
   const checks: any = {
     timestamp: new Date().toISOString(),
     supabase_enabled: isSupabaseEnabled(),

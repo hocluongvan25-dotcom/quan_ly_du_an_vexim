@@ -1,3 +1,4 @@
+import { canAccessOwned } from "@/lib/data-access";
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { getCrmOpportunity, listCrmActivities, createCrmActivity } from "@/lib/db";
@@ -13,7 +14,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
     const user = getSession();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     const opp = await getCrmOpportunity(Number(params.id));
-    if (!opp) return NextResponse.json({ error: "Không tìm thấy cơ hội." }, { status: 404 });
+    if (!opp || !canAccessOwned(user, opp.owner_id)) return NextResponse.json({ error: "Không tìm thấy cơ hội." }, { status: 404 });
     const items = await listCrmActivities(opp.id);
     return NextResponse.json({ items });
   } catch (e) {
@@ -27,7 +28,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     const user = getSession();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     const opp = await getCrmOpportunity(Number(params.id));
-    if (!opp) return NextResponse.json({ error: "Không tìm thấy cơ hội." }, { status: 404 });
+    if (!opp || !canAccessOwned(user, opp.owner_id)) return NextResponse.json({ error: "Không tìm thấy cơ hội." }, { status: 404 });
     if (!canMutateOpportunity(user, opp)) {
       return NextResponse.json({ error: "Chỉ Owner hoặc Admin mới được ghi hoạt động." }, { status: 403 });
     }

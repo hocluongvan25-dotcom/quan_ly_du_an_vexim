@@ -1,3 +1,4 @@
+import { canAccessOwned } from "@/lib/data-access";
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import {
@@ -24,7 +25,7 @@ export async function GET(_: Request, ctx: Ctx) {
     const user = getSession();
     if (!user) return NextResponse.json({ error: "UNAUTHORIZED" }, { status: 401 });
     const item = await getCertificate(Number(ctx.params.id));
-    if (!item) return NextResponse.json({ error: "NOT_FOUND" }, { status: 404 });
+    if (!item || !canAccessOwned(user, item.created_by)) return NextResponse.json({ error: "NOT_FOUND" }, { status: 404 });
     return NextResponse.json({ item }, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
     return handleApiError(e);
@@ -38,6 +39,8 @@ export async function PUT(req: Request, ctx: Ctx) {
   const action = body.action as string | undefined;
   const id = Number(ctx.params.id);
   try {
+    const owned = await getCertificate(id);
+    if (!owned || !canAccessOwned(user, owned.created_by)) return NextResponse.json({ error: "NOT_FOUND" }, { status: 404 });
     if (action && !["confirm", "publish", "renew"].includes(action)) {
       return NextResponse.json({ error: "Thao tác không hợp lệ." }, { status: 400 });
     }
@@ -148,6 +151,8 @@ export async function DELETE(_: Request, ctx: Ctx) {
   try {
     const user = getSession();
     if (!user) return NextResponse.json({ error: "UNAUTHORIZED" }, { status: 401 });
+    const item = await getCertificate(Number(ctx.params.id));
+    if (!item || !canAccessOwned(user, item.created_by)) return NextResponse.json({ error: "NOT_FOUND" }, { status: 404 });
     await deleteCertificate(Number(ctx.params.id));
     return NextResponse.json({ ok: true });
   } catch (e) {

@@ -1,3 +1,4 @@
+import { canAccessOwned } from "@/lib/data-access";
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { listCompanies, createCompany, getCompanyByName, listCertificates } from "@/lib/db";
@@ -5,14 +6,15 @@ import { handleApiError } from "@/lib/api-helpers";
 import { remainingDays } from "@/lib/utils";
 
 export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
     const session = getSession();
     if (!session) return NextResponse.json({ error: "UNAUTHORIZED" }, { status: 401 });
-    const companies = await listCompanies();
+    const companies = (await listCompanies()).filter((c) => canAccessOwned(session, c.created_by));
     try {
-      const certs = await listCertificates();
+      const certs = (await listCertificates()).filter((c) => canAccessOwned(session, c.created_by));
       const certMap = new Map<
         string,
         {
@@ -131,7 +133,7 @@ export async function POST(req: Request) {
     // Check duplicate
     const existing = await getCompanyByName(company_name);
     if (existing) {
-      return NextResponse.json({ error: "COMPANY_EXISTS", existing }, { status: 409 });
+      return NextResponse.json({ error: "COMPANY_EXISTS" }, { status: 409 });
     }
 
     const email = String(body.email || "").trim();
@@ -147,6 +149,7 @@ export async function POST(req: Request) {
     }
 
     const id = await createCompany({
+      created_by: session.id,
       company_name,
       email,
       phone,

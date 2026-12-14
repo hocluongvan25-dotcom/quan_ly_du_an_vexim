@@ -1,3 +1,4 @@
+import { canAccessOwned } from "@/lib/data-access";
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { getQuote } from "@/lib/db";
@@ -17,7 +18,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
   }
   try {
     const quote = await getQuote(id);
-    if (!quote) return NextResponse.json({ error: "Không tìm thấy báo giá." }, { status: 404 });
+    if (!quote || !canAccessOwned(user, quote.created_by)) return NextResponse.json({ error: "Không tìm thấy báo giá." }, { status: 404 });
     const pdf = await generateQuotePdf(quote);
     const filename = quotePdfFilename(quote);
     return new NextResponse(Buffer.from(pdf), {

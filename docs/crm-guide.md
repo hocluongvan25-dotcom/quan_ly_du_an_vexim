@@ -29,7 +29,7 @@ Mỗi giai đoạn có SLA và tiêu chí chuyển tiếp. Ví dụ: khi rời g
 - Mỗi cơ hội có một Owner.
 - Cơ hội đang mở nên có `next_action` và `next_action_date`; thiếu hoặc trễ sẽ hiện cảnh báo.
 - Ghi hoạt động (gọi, Zalo, gặp, báo giá, ghi chú) cùng lúc với cập nhật bước tiếp theo để tránh nhập liệu trùng.
-- Admin có thể xem/sửa mọi cơ hội và đổi Owner. Specialist xem toàn đội, nhưng chỉ sửa/chuyển/gọi hoạt động cho cơ hội của mình.
+- Admin có thể xem/sửa mọi cơ hội và đổi Owner. Specialist chỉ xem và xử lý cơ hội mà mình là Owner.
 
 ## Dữ liệu và API
 

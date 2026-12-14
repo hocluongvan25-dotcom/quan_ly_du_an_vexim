@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { formatDate, formatVnd, remainingDays, statusLabel, getValidityYears } from "@/lib/utils";
-import { FDA_FIXED_YEARS, GACC_FIXED_YEARS } from "@/lib/types";
 import { certificateRecordState } from "@/lib/certificate-workflow";
 import { AlertTriangle, FileBadge2, ShieldCheck, Wallet } from "lucide-react";
 import { useI18n } from "@/lib/i18n/context";
@@ -37,20 +36,12 @@ export default function DashboardPage() {
         setRole(d.user?.role || "");
         setUserName(d.user?.name || "");
       });
+
   }, []);
 
   // Cùng định nghĩa với bộ lọc ở trang danh sách hồ sơ (certificateRecordState)
   const valid = items.filter((i) => certificateRecordState(i) === "valid");
   const expiring = items.filter((i) => certificateRecordState(i) === "expiring");
-
-  const validityStats = Array.from(new Set(items.map((c) => getValidityYears(c))))
-    .filter((years) => years >= 1 && years <= 10)
-    .sort((a, b) => a - b)
-    .map((y) => ({
-      years: y,
-      count: items.filter((c) => getValidityYears(c) === y).length,
-    }))
-    .filter((s) => s.count > 0);
 
   return (
     <div className="space-y-6">
@@ -95,8 +86,8 @@ export default function DashboardPage() {
         />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        <section className="rounded-3xl bg-white p-5 shadow-card lg:col-span-2">
+      <div>
+        <section className="rounded-3xl bg-white p-5 shadow-card">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="font-display text-lg font-bold">{t("dashboard.needsAttention")}</h2>
             <Link href="/dashboard/ho-so" className="text-sm font-semibold text-teal-700">
@@ -138,12 +129,12 @@ export default function DashboardPage() {
                         </span>
                       </td>
                       <td className="py-3">
-                        <span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-bold text-blue-700">
+                        <span className="rounded-full bg-gold-100 px-2 py-0.5 text-xs font-bold text-gold-700">
                           {vy} {vy === 1 ? t("common.year") : t("common.years")}
                         </span>
                       </td>
                       <td className="py-3">{formatDate(c.expires_at)}</td>
-                      <td className={`py-3 font-semibold ${left < 0 ? "text-rose-600" : left <= 90 ? "text-blue-600" : "text-emerald-600"}`}>
+                      <td className={`py-3 font-semibold ${left < 0 ? "text-rose-600" : left <= 90 ? "text-amber-600" : "text-emerald-600"}`}>
                         {left < 0 ? t("dashboard.expired") : `${left} ${t("common.days")}`}
                       </td>
                     </tr>
@@ -153,57 +144,7 @@ export default function DashboardPage() {
             </table>
           </div>
         </section>
-        <section className="rounded-3xl bg-navy-900 p-5 text-white shadow-card">
-          <h2 className="font-display text-lg font-bold">{t("dashboard.flexibleRules")}</h2>
-          <div className="mt-4 space-y-3">
-            <div className="rounded-2xl bg-white/10 p-4">
-              <div className="text-xs uppercase tracking-wider text-teal-300">{t("dashboard.fdaFlexible")}</div>
-              <div className="mt-1 text-2xl font-extrabold">{t("dashboard.fdaYears")}</div>
-              <p className="mt-1 text-sm text-white/65">{t("dashboard.fdaDesc")}</p>
-              <div className="mt-2">
-                <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold">
-                  {t("dashboard.flexibleYears")}
-                </span>
-              </div>
-            </div>
-            <div className="rounded-2xl bg-white/10 p-4">
-              <div className="text-xs uppercase tracking-wider text-blue-400">{t("dashboard.gaccFlexible")}</div>
-              <div className="mt-1 text-2xl font-extrabold">{t("dashboard.gaccYears")}</div>
-              <p className="mt-1 text-sm text-white/65">{t("dashboard.gaccDesc")}</p>
-              <div className="mt-2">
-                <span className="rounded-full bg-blue-400/20 px-2 py-0.5 text-[10px] font-bold text-blue-300">
-                  {t("dashboard.fixedYears", { years: GACC_FIXED_YEARS })}
-                </span>
-              </div>
-            </div>
-            {validityStats.length > 0 && (
-              <div className="rounded-2xl bg-white/10 p-4">
-                <div className="text-xs uppercase tracking-wider text-white/60">{t("dashboard.statsByContract")}</div>
-                <div className="mt-2 space-y-1">
-                  {validityStats.map((s) => (
-                    <div key={s.years} className="flex justify-between text-sm">
-                      <span>
-                        {s.years} {t("common.years")}
-                      </span>
-                      <span className="font-bold">
-                        {s.count} {t("dashboard.records")}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-          <Link
-            href="/dashboard/ho-so/moi"
-            className="mt-5 block rounded-2xl bg-teal-500 py-3 text-center text-sm font-bold text-navy-950"
-          >
-            {t("dashboard.createNew")}
-          </Link>
-          <Link href="/dashboard/doanh-nghiep" className="mt-3 block rounded-2xl bg-white/10 py-3 text-center text-sm font-semibold text-white hover:bg-white/15">
-            Mở hành trình doanh nghiệp
-          </Link>
-        </section>
+
       </div>
     </div>
   );
