@@ -107,7 +107,7 @@ export default function DashboardPage() {
                 </tr>
               </thead>
               <tbody>
-                {items.slice(0, 8).map((c) => {
+                {[...items].filter((c) => c.status === "published" || c.status === "expired").sort((a, b) => remainingDays(a.expires_at) - remainingDays(b.expires_at)).slice(0, 8).map((c) => {
                   const left = remainingDays(c.expires_at);
                   const vy = getValidityYears(c);
                   return (

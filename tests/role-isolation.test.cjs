@@ -164,3 +164,45 @@ test('company aggregates hide other users quotes, opportunities, invoices and co
   assert.deepEqual(result.invoices, []);
   assert.deepEqual(scopeCompanyStats({ id: 1, role: 'admin' }, stats), stats);
 });
+
+test('chỉ Admin được phân công danh bạ, không chuyển quyền hồ sơ liên quan', async () => {
+  const ownerApi = require('../app/api/companies/[id]/owner/route.ts');
+  const patch = (owner) => new Request('http://localhost', {method: 'PATCH', headers: {'content-type': 'application/json'}, body: JSON.stringify({owner_id: owner})});
+  const target = db.createCompany({company_name: 'Assignment test'});
+  const related = makeCert('Assignment test', b);
+  db.assignCompanyOwner(target, null);
+  user = null;
+  assert.equal((await ownerApi.PATCH(patch(a), ctx(target))).status, 401);
+  session(a);
+  assert.equal((await ownerApi.PATCH(patch(a), ctx(target))).status, 403);
+  assert.equal((await companyDetail.GET(req('/'), ctx(target))).status, 404);
+  session(1, 'admin');
+  assert.equal((await ownerApi.PATCH(patch(999999), ctx(target))).status, 400);
+  assert.equal((await ownerApi.PATCH(patch('2'), ctx(target))).status, 400);
+  assert.equal((await ownerApi.PATCH(patch(a), ctx(999999))).status, 404);
+  assert.equal((await ownerApi.PATCH(patch(a), ctx(target))).status, 200);
+  session(a);
+  assert.equal((await companyDetail.GET(req('/'), ctx(target))).status, 200);
+  assert.equal((await certDetail.GET(req('/'), ctx(related))).status, 404);
+  session(1, 'admin');
+  assert.equal((await ownerApi.PATCH(patch(null), ctx(target))).status, 200);
+  session(a);
+  assert.equal((await companyDetail.GET(req('/'), ctx(target))).status, 404);
+});
+
+test('Supabase assignment targets only the selected company and writes existing access field', async () => {
+  const cloud = require('../lib/db-supabase.ts');
+  const supabase = require('../lib/supabase.ts');
+  const original = supabase.supabaseAdmin;
+  const calls = [];
+  supabase.supabaseAdmin = () => ({from(table) {
+    calls.push(['from', table]);
+    return {update(value) {calls.push(['update', value]); return {eq(column, id) {calls.push(['eq', column, id]); return Promise.resolve({error: null});}};}};
+  }});
+  try {
+    await cloud.assignCompanyOwner(123, a);
+    assert.equal(calls[0][1], 'companies');
+    assert.equal(calls[1][1].created_by, a);
+    assert.deepEqual(calls[2], ['eq', 'id', 123]);
+  } finally { supabase.supabaseAdmin = original; }
+});

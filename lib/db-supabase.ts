@@ -731,6 +731,11 @@ export async function getCompanyByName(name: string): Promise<Company | undefine
   }
 }
 
+export async function assignCompanyOwner(id: number, ownerId: number | null) {
+  const { error } = await supabaseAdmin().from("companies").update({ created_by: ownerId, updated_at: new Date().toISOString() }).eq("id", id);
+  if (error) assertNoSupabaseError(error, "companies");
+}
+
 export async function createCompany(input: {
   company_name: string;
   email?: string;

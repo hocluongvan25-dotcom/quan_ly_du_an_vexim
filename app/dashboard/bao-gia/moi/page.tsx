@@ -139,18 +139,8 @@ function NewQuoteInner() {
   /** Dịch vụ đang báo giá có chứng nhận tương ứng hay không (FDA/GACC). */
   const requiredStandard = SERVICE_STANDARD[templateKey];
 
-  /**
-   * Chỉ gợi ý doanh nghiệp CHƯA đăng ký dịch vụ đang báo giá.
-   * Doanh nghiệp đã có chứng nhận của dịch vụ này bị ẩn hoàn toàn (không gợi ý, không tự điền).
-   */
-  const eligibleCompanies = useMemo(
-    () =>
-      requiredStandard
-        ? companies.filter((c) => !(c.standards || []).includes(requiredStandard))
-        : companies,
-    [companies, requiredStandard]
-  );
-  const hiddenRegistered = companies.length - eligibleCompanies.length;
+  // Bao gồm khách hàng đã có chứng nhận để hỗ trợ gia hạn.
+  const eligibleCompanies = companies;
 
   /**
    * Điền thông tin khách hàng từ danh mục doanh nghiệp.
@@ -171,7 +161,7 @@ function NewQuoteInner() {
     setShowSuggest(false);
   }
 
-  /** Gõ đúng tên công ty chưa đăng ký dịch vụ này trong danh mục → tự mapping. */
+  /** Gõ đúng tên công ty trong danh mục → tự mapping. */
   function onCompanyChange(value: string) {
     setCompany(value);
     setShowSuggest(true);
@@ -203,7 +193,7 @@ function NewQuoteInner() {
   /** Trạng thái đăng ký của doanh nghiệp so với dịch vụ đang báo giá (hiển thị trong gợi ý). */
   const registrationHint = (record: CompanyOption) => {
     const registered = (record.standards || []).join(", ");
-    if (requiredStandard) return registered ? `Chưa đăng ký ${requiredStandard} (đã có: ${registered})` : `Chưa đăng ký ${requiredStandard}`;
+    if (requiredStandard) return (record.standards || []).includes(requiredStandard) ? `Đã có ${requiredStandard} — có thể gia hạn` : registered ? `Đã có: ${registered}` : "Chưa có chứng nhận trong dữ liệu được xem";
     return registered ? `Đã đăng ký: ${registered}` : "";
   };
 
@@ -545,7 +535,7 @@ function NewQuoteInner() {
                       <Building2 className="h-3.5 w-3.5 shrink-0" />
                       {requiredStandard ? (
                         <>
-                          Chỉ gợi ý doanh nghiệp <b>chưa đăng ký {requiredStandard}</b> → tự điền địa chỉ, MST,
+                          Gợi ý cả khách hàng đã có {requiredStandard} để báo giá gia hạn → tự điền địa chỉ, MST,
                           người liên hệ, email, SĐT
                         </>
                       ) : (
@@ -555,11 +545,7 @@ function NewQuoteInner() {
                         </>
                       )}
                     </span>
-                    {requiredStandard && hiddenRegistered > 0 && (
-                      <span className="mt-0.5 block text-navy-900/35">
-                        Đã ẩn {hiddenRegistered} doanh nghiệp đã đăng ký {requiredStandard}.
-                      </span>
-                    )}
+
                   </div>
                 </div>
 
@@ -581,7 +567,7 @@ function NewQuoteInner() {
                     )}
                     {showSuggest && suggestions.length === 0 && (
                       <div className="absolute z-20 mt-1 w-full rounded-xl border border-navy-900/10 bg-white px-3 py-2 text-[11px] font-normal text-navy-900/50 shadow-lift">
-                        Không còn doanh nghiệp chưa đăng ký {requiredStandard || template.short_name} trong danh mục — nhập
+                        Không tìm thấy doanh nghiệp trong danh mục — nhập
                         tay thông tin khách hàng mới.
                       </div>
                     )}

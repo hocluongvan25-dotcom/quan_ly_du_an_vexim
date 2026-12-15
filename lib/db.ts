@@ -133,6 +133,10 @@ export async function getCompanyByName(name: string) {
   return isSupabaseEnabled() ? cloud.getCompanyByName(name) : sqlite.getCompanyByName(name);
 }
 
+export async function assignCompanyOwner(id: number, ownerId: number | null) {
+  return isSupabaseEnabled() ? cloud.assignCompanyOwner(id, ownerId) : sqlite.assignCompanyOwner(id, ownerId);
+}
+
 export async function createCompany(input: {
   company_name: string;
   email?: string;

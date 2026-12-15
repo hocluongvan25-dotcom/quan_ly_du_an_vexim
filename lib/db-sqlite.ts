@@ -1228,6 +1228,11 @@ export function getCompanyByName(name: string): Company | undefined {
   ) as Company | undefined;
 }
 
+/** Admin-controlled assignment; this is the existing companies.created_by access owner. */
+export function assignCompanyOwner(id: number, ownerId: number | null) {
+  db().prepare("UPDATE companies SET created_by = ?, updated_at = datetime('now') WHERE id = ?").run(ownerId, id);
+}
+
 export function createCompany(input: {
   company_name: string;
   email?: string;

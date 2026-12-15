@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
@@ -22,6 +22,8 @@ import {
   ReceiptText,
   Users,
 } from "lucide-react";
+import CompanyJourney from "@/components/journey/CompanyJourney";
+import type { JourneyStandard } from "@/lib/company-journey";
 import { formatDate } from "@/lib/utils";
 import { formatMoney } from "@/lib/accounting";
 
@@ -53,6 +55,7 @@ type Opportunity = {
   is_won: boolean;
   is_lost: boolean;
   updated_at: string;
+  owner_name?: string;
 };
 
 type Quote = {
@@ -64,6 +67,7 @@ type Quote = {
   contact_name: string;
   total: number;
   status: string;
+  state?: string;
   issue_date: string;
   valid_until: string;
 };
@@ -96,8 +100,6 @@ type CompanyStats = {
   invoices: Invoice[];
 };
 
-const JOURNEY = ["Hồ sơ", "Tiếp nhận", "Báo giá", "Chứng nhận", "Duy trì"];
-
 export default function CompanyDetailPage() {
   const params = useParams();
   const searchParams = useSearchParams();
@@ -107,6 +109,10 @@ export default function CompanyDetailPage() {
   const [stats, setStats] = useState<CompanyStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [standard, setStandard] = useState<JourneyStandard>("FDA");
+  const [role, setRole] = useState("");
+
+  useEffect(() => { fetch("/api/auth/me").then((r) => r.json()).then((d) => setRole(d.user?.role || "")).catch(() => {}); }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -122,14 +128,16 @@ export default function CompanyDetailPage() {
             const found = (listData.companies || []).find((item: Company) => item.id === id);
             if (!found) throw new Error("Không tìm thấy doanh nghiệp.");
             const statsResponse = await fetch(`/api/companies/stats?name=${encodeURIComponent(found.company_name)}`);
-            const statsData = statsResponse.ok ? await statsResponse.json() : { stats: null };
+            if (!statsResponse.ok) throw new Error("Không tải được thông tin liên quan của doanh nghiệp.");
+            const statsData = await statsResponse.json();
             if (!cancelled) {
               setCompany(found);
               setStats(statsData.stats);
             }
           } else {
             const statsResponse = await fetch(`/api/companies/stats?name=${encodeURIComponent(name)}`);
-            const statsData = statsResponse.ok ? await statsResponse.json() : { stats: null };
+            if (!statsResponse.ok) throw new Error("Không tải được thông tin liên quan của doanh nghiệp.");
+            const statsData = await statsResponse.json();
             if (!cancelled) {
               setCompany({
                 id,
@@ -169,31 +177,6 @@ export default function CompanyDetailPage() {
   const quotes = stats?.quotes || [];
   const certificates = stats?.certificates || [];
   const invoices = stats?.invoices || [];
-  const latestOpportunity = useMemo(
-    () => [...opportunities].sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0],
-    [opportunities]
-  );
-  const latestQuote = useMemo(() => quotes[0], [quotes]);
-  const acceptedQuote = useMemo(() => quotes.find((quote) => quote.status === "accepted"), [quotes]);
-  const issuedCertificates = certificates.filter((certificate) => ["published", "expired"].includes(certificate.status));
-
-  let currentStep = 1;
-  if (id < 0) currentStep = 0;
-  else if (issuedCertificates.length) currentStep = 4;
-  else if (acceptedQuote || certificates.length) currentStep = 3;
-  else if (opportunities.length || quotes.length) currentStep = 2;
-
-  const openQuotes = quotes.filter((quote) => ["draft", "sent"].includes(quote.status));
-  const nextAction = currentStep === 0
-    ? "Hoàn thiện thông tin doanh nghiệp"
-    : currentStep === 1
-      ? "Tạo yêu cầu tiếp nhận"
-      : currentStep === 2
-        ? openQuotes.length ? "Theo dõi và cập nhật báo giá" : "Tạo báo giá FDA hoặc GACC"
-        : currentStep === 3
-          ? "Tạo hồ sơ chứng nhận"
-          : "Kiểm tra thời hạn và duy trì chứng nhận";
-
   if (loading) {
     return <div className="records-page"><div className="records-page__inner"><div className="rec-fallback">Đang tải hồ sơ doanh nghiệp</div></div></div>;
   }
@@ -212,7 +195,7 @@ export default function CompanyDetailPage() {
     });
     return `/dashboard/crm/co-hoi/moi?${query.toString()}`;
   };
-  const quoteHref = (opportunity?: Opportunity) => {
+  const quoteHref = (opportunity?: Parameters<typeof import("@/lib/company-journey").buildCompanyJourney>[1]["opportunities"][number]) => {
     const standard = opportunity?.pipeline_key === "GACC" ? "GACC" : "FDA";
     const query = new URLSearchParams({
       template: standard,
@@ -220,7 +203,6 @@ export default function CompanyDetailPage() {
       ...(opportunity?.contact_name ? { name: opportunity.contact_name } : company.contact_person ? { name: company.contact_person } : {}),
       ...(opportunity?.contact_phone ? { phone: opportunity.contact_phone } : company.phone ? { phone: company.phone } : {}),
       ...(opportunity?.contact_email ? { email: opportunity.contact_email } : company.email ? { email: company.email } : {}),
-      ...(opportunity ? { opportunity: String(opportunity.id) } : {}),
     });
     return `/dashboard/bao-gia/moi?${query.toString()}`;
   };
@@ -262,78 +244,9 @@ export default function CompanyDetailPage() {
 
         {error && <div className="mt-4 rounded-xl border border-red-200 bg-white px-4 py-3 text-sm text-red-700" role="alert">{error}</div>}
 
-        <section className="mt-7 rounded-[22px] border border-black/[0.08] bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,.04)] sm:p-7" aria-label="Các bước xử lý">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h2 className="text-lg font-semibold tracking-tight text-[#1d1d1f]">Một hành trình, năm bước</h2>
-              <p className="mt-1 text-sm text-[#6e6e73]">Bước đang xử lý: <span className="font-semibold text-[#1d1d1f]">{JOURNEY[currentStep]}</span></p>
-            </div>
-            <span className="rounded-full bg-[#f2f2f7] px-3 py-1.5 text-xs font-medium text-[#6e6e73]">Bước {currentStep + 1} trên 5</span>
-          </div>
-          <ol className="company-journey mt-7">
-            {JOURNEY.map((step, index) => {
-              const done = index < currentStep;
-              const active = index === currentStep;
-              return (
-                <li key={step} className={`company-journey__step ${done ? "is-complete" : ""} ${active ? "is-active" : ""}`}>
-                  <span className="company-journey__node">{done ? <Check className="h-4 w-4" /> : index + 1}</span>
-                  <span className="company-journey__label">{step}</span>
-                </li>
-              );
-            })}
-          </ol>
-        </section>
-
-        <section className="mt-4 grid gap-4 lg:grid-cols-[1.2fr_.8fr]">
-          <div className="rounded-[22px] bg-[#1d1d1f] p-5 text-white sm:p-6">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-white/60">Việc tiếp theo</p>
-            <h2 className="mt-2 text-xl font-semibold tracking-tight">{nextAction}</h2>
-            <p className="mt-1 max-w-xl text-sm leading-6 text-white/70">{stepDescription(currentStep, company.company_name)}</p>
-            <div className="mt-5 flex flex-wrap gap-2">
-              {currentStep === 0 && (
-                <Link className="inline-flex min-h-10 items-center gap-2 rounded-full bg-white px-4 text-sm font-semibold text-[#1d1d1f]" href="/dashboard/doanh-nghiep">
-                  Hoàn thiện hồ sơ <ArrowRight className="h-4 w-4" />
-                </Link>
-              )}
-              {currentStep === 1 && (
-                <>
-                  <Link className="inline-flex min-h-10 items-center gap-2 rounded-full bg-white px-4 text-sm font-semibold text-[#1d1d1f]" href={intakeHref("FDA")}>
-                    <Plus className="h-4 w-4" /> Tiếp nhận FDA
-                  </Link>
-                  <Link className="inline-flex min-h-10 items-center gap-2 rounded-full border border-white/25 px-4 text-sm font-semibold text-white hover:bg-white/10" href={intakeHref("GACC")}>
-                    <Plus className="h-4 w-4" /> Tiếp nhận GACC
-                  </Link>
-                </>
-              )}
-              {currentStep === 2 && openQuotes.length === 0 && (
-                <Link className="inline-flex min-h-10 items-center gap-2 rounded-full bg-white px-4 text-sm font-semibold text-[#1d1d1f]" href={quoteHref(latestOpportunity)}>
-                  <Plus className="h-4 w-4" /> Tạo báo giá
-                </Link>
-              )}
-              {currentStep === 2 && openQuotes.length > 0 && (
-                <Link className="inline-flex min-h-10 items-center gap-2 rounded-full bg-white px-4 text-sm font-semibold text-[#1d1d1f]" href={`/dashboard/bao-gia/${openQuotes[0].id}`}>
-                  Mở báo giá <ArrowRight className="h-4 w-4" />
-                </Link>
-              )}
-              {currentStep === 3 && (
-                <Link className="inline-flex min-h-10 items-center gap-2 rounded-full bg-white px-4 text-sm font-semibold text-[#1d1d1f]" href={certificateHref(acceptedQuote?.template_key === "GACC" ? "GACC" : latestOpportunity?.pipeline_key === "GACC" ? "GACC" : "FDA")}>
-                  <Plus className="h-4 w-4" /> Tạo hồ sơ chứng nhận
-                </Link>
-              )}
-              {currentStep === 4 && issuedCertificates[0] && (
-                <Link className="inline-flex min-h-10 items-center gap-2 rounded-full bg-white px-4 text-sm font-semibold text-[#1d1d1f]" href={`/dashboard/ho-so/${issuedCertificates[0].id}`}>
-                  Xem chứng nhận <ArrowRight className="h-4 w-4" />
-                </Link>
-              )}
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <SummaryCard icon={<Users className="h-4 w-4" />} label="Tiếp nhận" value={opportunities.length} href="/dashboard/crm" />
-            <SummaryCard icon={<FileText className="h-4 w-4" />} label="Báo giá" value={quotes.length} href="/dashboard/bao-gia" />
-            <SummaryCard icon={<FileCheck2 className="h-4 w-4" />} label="Chứng nhận" value={certificates.length} href="/dashboard/ho-so" />
-            <SummaryCard icon={<ReceiptText className="h-4 w-4" />} label="Hóa đơn còn lại" value={formatMoney(invoices.reduce((sum, invoice) => sum + (invoice.remaining || 0), 0))} href="/dashboard/ke-toan" />
-          </div>
-        </section>
+        {id < 0 && <p className="mt-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">Đây là dữ liệu tổng hợp từ hồ sơ. Thông tin danh bạ có thể cần Admin phân công trước khi bạn chỉnh sửa.</p>}
+        <CompanyJourney standard={standard} onStandardChange={setStandard} data={{ opportunities, quotes, certificates }} intakeHref={intakeHref} quoteHref={quoteHref} certificateHref={certificateHref} />
+        <div className="mt-7 flex items-end justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[.14em] text-slate-400">Thông tin liên quan</p><h2 className="mt-1 text-lg font-bold text-[#172b42]">Tất cả dịch vụ của doanh nghiệp</h2></div><span className="text-xs text-slate-400">Theo quyền truy cập của bạn</span></div>
 
         <section className="mt-5 grid gap-4 xl:grid-cols-2">
           <div className="rounded-[22px] border border-black/[0.08] bg-white p-5 sm:p-6">
@@ -353,7 +266,7 @@ export default function CompanyDetailPage() {
                   </Link>
                 ))}
               </div>
-            ) : <EmptyLine text="Chưa có yêu cầu tiếp nhận." />}
+            ) : <EmptyLine text="Chưa có yêu cầu trong dữ liệu được xem." />}
           </div>
 
           <div className="rounded-[22px] border border-black/[0.08] bg-white p-5 sm:p-6">
@@ -365,7 +278,7 @@ export default function CompanyDetailPage() {
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-mono text-xs font-semibold text-[#1d1d1f]">{quote.quote_no}</span>
-                        <StatusPill status={quote.status} />
+                        <StatusPill status={quote.state || quote.status} />
                       </div>
                       <div className="mt-1 text-xs text-[#6e6e73]">{quote.service_name || quote.template_key}, tạo ngày {formatDate(quote.issue_date)}</div>
                     </div>
@@ -373,7 +286,7 @@ export default function CompanyDetailPage() {
                   </Link>
                 ))}
               </div>
-            ) : <EmptyLine text="Chưa có báo giá." />}
+            ) : <EmptyLine text="Chưa có báo giá trong dữ liệu được xem." />}
           </div>
 
           <div className="rounded-[22px] border border-black/[0.08] bg-white p-5 sm:p-6">
@@ -402,10 +315,10 @@ export default function CompanyDetailPage() {
                   );
                 })}
               </div>
-            ) : <EmptyLine text="Chưa có chứng nhận." />}
+            ) : <EmptyLine text="Chưa có chứng nhận trong dữ liệu được xem." />}
           </div>
 
-          <div className="rounded-[22px] border border-black/[0.08] bg-white p-5 sm:p-6">
+          {role === "admin" ? <div className="rounded-[22px] border border-black/[0.08] bg-white p-5 sm:p-6">
             <SectionHeading icon={<ReceiptText className="h-4 w-4" />} title="Hóa đơn" count={invoices.length} href="/dashboard/ke-toan" />
             {invoices.length ? (
               <div className="mt-4 divide-y divide-black/[0.07]">
@@ -422,8 +335,8 @@ export default function CompanyDetailPage() {
                   </Link>
                 ))}
               </div>
-            ) : <EmptyLine text="Chưa có hóa đơn." />}
-          </div>
+             ) : <EmptyLine text="Chưa có hóa đơn." />}
+          </div> : <div className="rounded-[22px] border border-black/[0.08] bg-white p-5 sm:p-6"><h2 className="text-base font-semibold">Hóa đơn</h2><EmptyLine text="Thông tin hóa đơn do Admin/Kế toán quản lý." /></div>}
         </section>
 
         {company.notes && (
@@ -434,18 +347,6 @@ export default function CompanyDetailPage() {
         )}
       </main>
     </div>
-  );
-}
-
-function SummaryCard({ icon, label, value, href }: { icon: React.ReactNode; label: string; value: string | number; href: string }) {
-  return (
-    <Link href={href} className="flex min-h-[110px] flex-col justify-between rounded-[20px] border border-black/[0.08] bg-white p-4 transition hover:border-black/[0.15]">
-      <div className="flex items-center justify-between text-[#6e6e73]">{icon}<ExternalLink className="h-3.5 w-3.5" /></div>
-      <div>
-        <div className="text-xl font-semibold tracking-tight text-[#1d1d1f]">{value}</div>
-        <div className="mt-0.5 text-xs text-[#6e6e73]">{label}</div>
-      </div>
-    </Link>
   );
 }
 
@@ -480,14 +381,6 @@ function StatusPill({ status }: { status: string }) {
         ? "rec-badge--pending"
         : "rec-badge--draft";
   return <span className={`rec-badge ${style}`}>{label[status] || status}</span>;
-}
-
-function stepDescription(step: number, companyName: string) {
-  if (step === 0) return `Lưu thông tin liên hệ của ${companyName} để bắt đầu.`;
-  if (step === 1) return "Ghi nhận nhu cầu của khách hàng và chọn FDA hoặc GACC.";
-  if (step === 2) return "Tạo báo giá phù hợp và theo dõi phản hồi của khách hàng.";
-  if (step === 3) return "Khi báo giá được duyệt, tạo hồ sơ chứng nhận để triển khai.";
-  return "Theo dõi ngày hết hạn, thanh toán và các việc cần làm tiếp theo.";
 }
 
 function daysRemaining(date: string) {
