@@ -24,6 +24,7 @@ import {
 type Company = {
   id: number;
   created_by?: number | null;
+  owner_id?: number | null;
   company_name: string;
   email: string;
   phone: string;
@@ -97,20 +98,20 @@ export default function CompaniesPage() {
   async function setOwner(company: Company, value: string) {
     const ownerId = value ? Number(value) : null;
     const label = ownerId === null ? "chưa phân công" : owners.find((o) => o.id === ownerId)?.name || "nhân viên đã chọn";
-    if (!window.confirm(`Giao quyền quản lý doanh nghiệp ${company.company_name} cho ${label}? Thao tác thay trường người tạo/phụ trách của danh bạ; cơ hội, hồ sơ và báo giá liên quan không tự đổi quyền.`)) return;
+    if (!window.confirm(`Giao quyền quản lý doanh nghiệp ${company.company_name} cho ${label}? Người tạo vẫn được giữ lại và có thể xem danh bạ khi có người phụ trách; cơ hội, hồ sơ và báo giá liên quan không tự đổi quyền.`)) return;
     setAssigning(company.id); setError("");
     try {
       const response = await fetch(`/api/companies/${company.id}/owner`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ owner_id: ownerId }) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Không thể phân công.");
-      setCompanies((rows) => rows.map((row) => row.id === company.id ? { ...row, created_by: result.company.created_by } : row));
+      setCompanies((rows) => rows.map((row) => row.id === company.id ? { ...row, owner_id: result.company.owner_id } : row));
     } catch (err) { setError(err instanceof Error ? err.message : "Không thể phân công."); }
     finally { setAssigning(null); }
   }
 
   const filtered = useMemo(() => {
     const query = search.trim().toLocaleLowerCase("vi");
-    const scoped = onlyUnassigned ? companies.filter((company) => company.id > 0 && company.created_by == null) : companies;
+    const scoped = onlyUnassigned ? companies.filter((company) => company.id > 0 && company.owner_id == null) : companies;
     if (!query) return scoped;
     return scoped.filter((company) =>
       [company.company_name, company.email, company.phone, company.tax_code, company.contact_person]
@@ -191,7 +192,7 @@ export default function CompaniesPage() {
           </div>
         </header>
 
-        {isAdmin && <p className="mt-4 rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-xs leading-5 text-blue-900">Phân công thay người tạo/phụ trách của bản ghi danh bạ. Quyền cơ hội, báo giá và hồ sơ được quản lý riêng, không tự chuyển theo.</p>}
+        {isAdmin && <p className="mt-4 rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-xs leading-5 text-blue-900">Phân công giữ nguyên người tạo. Khi đã phân công, người tạo và người phụ trách đều có thể xem danh bạ; khi bỏ phân công chỉ Admin được xem. Quyền cơ hội, báo giá và hồ sơ được quản lý riêng, không tự chuyển theo.</p>}
         <section className="rec-toolbar" aria-label="Tìm doanh nghiệp">
           <div className="rec-toolbar__row">
             <div className="rec-search">
@@ -210,7 +211,7 @@ export default function CompaniesPage() {
                 </button>
               )}
             </div>
-            {isAdmin && <label className="flex items-center gap-2 text-xs font-semibold text-slate-600"><input type="checkbox" checked={onlyUnassigned} onChange={(event) => setOnlyUnassigned(event.target.checked)} /> Chưa phân công ({companies.filter((c) => c.id > 0 && c.created_by == null).length})</label>}
+            {isAdmin && <label className="flex items-center gap-2 text-xs font-semibold text-slate-600"><input type="checkbox" checked={onlyUnassigned} onChange={(event) => setOnlyUnassigned(event.target.checked)} /> Chưa phân công ({companies.filter((c) => c.id > 0 && c.owner_id == null).length})</label>}
             <span className="rec-count">{filtered.length} doanh nghiệp</span>
           </div>
         </section>
@@ -266,7 +267,7 @@ export default function CompaniesPage() {
                       {isAdmin && company.id > 0 && (
                         <label className="mt-3 inline-flex max-w-full flex-wrap items-center gap-2 text-xs font-semibold text-[#6e6e73]">
                           Phụ trách danh bạ
-                          <select aria-label={`Người phụ trách ${company.company_name}`} className="max-w-[220px] rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[#1d1d1f]" value={company.created_by ?? ""} disabled={assigning === company.id} onChange={(event) => setOwner(company, event.target.value)}>
+                          <select aria-label={`Người phụ trách ${company.company_name}`} className="max-w-[220px] rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[#1d1d1f]" value={company.owner_id ?? ""} disabled={assigning === company.id} onChange={(event) => setOwner(company, event.target.value)}>
                             <option value="">Chưa phân công</option>
                             {owners.map((owner) => <option key={owner.id} value={owner.id}>{owner.name}</option>)}
                           </select>

@@ -202,6 +202,7 @@ export async function createExpiryNotification(input: {
 export type CrmOppFilter = {
   pipeline_key?: string;
   owner_id?: number | null;
+  visible_user_id?: number;
   q?: string;
   stage_filter?: "open" | "won" | "lost" | "all";
 };

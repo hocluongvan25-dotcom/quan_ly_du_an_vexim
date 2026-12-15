@@ -1,4 +1,4 @@
-import { canAccessOwned } from "@/lib/data-access";
+import { canAccessAssigned, canAccessOwned } from "@/lib/data-access";
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { listCompanies, createCompany, getCompanyByName, listCertificates } from "@/lib/db";
@@ -12,7 +12,7 @@ export async function GET() {
   try {
     const session = getSession();
     if (!session) return NextResponse.json({ error: "UNAUTHORIZED" }, { status: 401 });
-    const companies = (await listCompanies()).filter((c) => canAccessOwned(session, c.created_by));
+    const companies = (await listCompanies()).filter((c) => canAccessAssigned(session, c));
     try {
       const certs = (await listCertificates()).filter((c) => canAccessOwned(session, c.created_by));
       const certMap = new Map<
@@ -79,7 +79,7 @@ export async function GET() {
 
       const existingNames = new Set(companies.map((c) => c.company_name.toLowerCase()));
       const extra: any[] = [];
-      for (const cert of certs) {
+      for (const cert of session.role === "admin" ? certs : []) {
         const name = cert.company_name?.trim();
         if (!name) continue;
         const low = name.toLowerCase();

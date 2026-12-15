@@ -190,7 +190,7 @@ test('chỉ Admin được phân công danh bạ, không chuyển quyền hồ s
   assert.equal((await companyDetail.GET(req('/'), ctx(target))).status, 404);
 });
 
-test('Supabase assignment targets only the selected company and writes existing access field', async () => {
+test('Supabase assignment targets only the selected company and preserves creator', async () => {
   const cloud = require('../lib/db-supabase.ts');
   const supabase = require('../lib/supabase.ts');
   const original = supabase.supabaseAdmin;
@@ -202,7 +202,111 @@ test('Supabase assignment targets only the selected company and writes existing 
   try {
     await cloud.assignCompanyOwner(123, a);
     assert.equal(calls[0][1], 'companies');
-    assert.equal(calls[1][1].created_by, a);
+    assert.equal(calls[1][1].owner_id, a);
+    assert.equal('created_by' in calls[1][1], false);
     assert.deepEqual(calls[2], ['eq', 'id', 123]);
   } finally { supabase.supabaseAdmin = original; }
+});
+
+test('người tạo và người phụ trách xem được CRM đã giao, chưa giao chỉ Admin; sửa vẫn theo phụ trách', async () => {
+  const crmActivities = require('../app/api/crm/opportunities/[id]/activities/route.ts');
+  const crmMove = require('../app/api/crm/opportunities/[id]/move/route.ts');
+  const assigned = db.createCrmOpportunity({pipeline_key: 'FDA', company_name: 'Cross assignment', owner_id: b, next_action: 'Gọi khách', next_action_date: '2020-01-01'}, a);
+  const hidden = db.createCrmOpportunity({pipeline_key: 'FDA', company_name: 'Unassigned created by A', owner_id: a, next_action: 'Gọi ẩn', next_action_date: '2020-01-01'}, a);
+  db.updateCrmOpportunity(hidden, { owner_id: null });
+  const third = db.createUser({email: 'c@example.test', name: 'C', password: 'Password123!', role: 'specialist'});
+  session(a);
+  const items = (await (await crmApi.GET(req(`/api/crm/opportunities?scope=all&owner=${third}`))).json()).items;
+  assert.ok(items.some(o => o.id === assigned));
+  assert.ok(!items.some(o => o.id === hidden || o.id === oppB));
+  const detail = await crmDetail.GET(req('/'), ctx(assigned));
+  assert.equal(detail.status, 200);
+  assert.equal((await detail.json()).permissions.canEdit, false);
+  assert.equal((await crmActivities.GET(req('/'), ctx(assigned))).status, 200);
+  assert.equal((await crmDetail.PATCH(new NextRequest('http://localhost', {method: 'PATCH', body: '{}'}), ctx(assigned))).status, 403);
+  assert.equal((await crmMove.POST(new NextRequest('http://localhost', {method: 'POST', body: '{}'}), ctx(assigned))).status, 403);
+  assert.equal((await crmDetail.GET(req('/'), ctx(hidden))).status, 404);
+  assert.equal((await crmActivities.GET(req('/'), ctx(hidden))).status, 404);
+  assert.equal((await crmMove.POST(new NextRequest('http://localhost', {method: 'POST', body: '{}'}), ctx(hidden))).status, 404);
+  const dashboard = await (await crmDashboard.GET(req('/api/crm/dashboard?pipeline=FDA'))).json();
+  assert.equal(dashboard.openCount, 2);
+  assert.ok(dashboard.ownerStats.some(o => o.owner_id === b));
+  const notice = await (await notifications.GET(req('/api/notifications?scope=all'))).json();
+  assert.ok(notice.followups.some(o => o.id === assigned));
+  assert.ok(!notice.followups.some(o => o.id === hidden));
+  session(b);
+  assert.equal((await crmDetail.GET(req('/'), ctx(assigned))).status, 200);
+  assert.equal((await (await crmDetail.GET(req('/'), ctx(assigned))).json()).permissions.canEdit, true);
+  session(third);
+  assert.equal((await crmDetail.GET(req('/'), ctx(assigned))).status, 404);
+  session(1, 'admin');
+  assert.equal((await crmDetail.GET(req('/'), ctx(hidden))).status, 200);
+});
+
+test('phân công danh bạ bảo toàn người tạo và bỏ phân công chặn cả người tạo', async () => {
+  const target = db.createCompany({company_name: 'Company reassigned', created_by: a});
+  db.assignCompanyOwner(target, b);
+  assert.equal(db.getCompany(target).created_by, a);
+  assert.equal(db.getCompany(target).owner_id, b);
+  session(a);
+  assert.equal((await companyDetail.GET(req('/'), ctx(target))).status, 200);
+  session(b);
+  assert.equal((await companyDetail.GET(req('/'), ctx(target))).status, 200);
+  db.assignCompanyOwner(target, null);
+  assert.equal(db.getCompany(target).created_by, a);
+  for (const id of [a, b]) {
+    session(id);
+    assert.equal((await companyDetail.GET(req('/'), ctx(target))).status, 404);
+    assert.equal((await companyStats.GET(req('/api/companies/stats?name=Company%20reassigned'))).status, 404);
+  }
+  session(1, 'admin');
+  assert.equal((await companyDetail.GET(req('/'), ctx(target))).status, 200);
+});
+
+test('Supabase CRM filter excludes unassigned and other users even if database returns extra rows', async () => {
+  const cloud = require('../lib/db-supabase.ts');
+  const supabase = require('../lib/supabase.ts');
+  const original = supabase.supabaseAdmin;
+  const calls = [];
+  const rows = [
+    {id: 1, pipeline_id: 1, stage_id: 1, owner_id: b, created_by: a},
+    {id: 2, pipeline_id: 1, stage_id: 1, owner_id: a, created_by: b},
+    {id: 3, pipeline_id: 1, stage_id: 1, owner_id: null, created_by: a},
+    {id: 4, pipeline_id: 1, stage_id: 1, owner_id: b, created_by: b},
+  ];
+  supabase.supabaseAdmin = () => ({from(table) {
+    const builder = {
+      upsert() {return this;}, select() {return this;}, eq() {return this;}, order() {return this;},
+      not(...args) {if (table === 'crm_opportunities') calls.push(['not', ...args]); return this;},
+      or(...args) {if (table === 'crm_opportunities') calls.push(['or', ...args]); return this;},
+      single() {return Promise.resolve({data: {id: 1}, error: null});},
+      then(resolve) {
+        const data = table === 'crm_pipelines' ? [{id: 1, key: 'FDA', name: 'FDA', is_active: true}] :
+          table === 'crm_stages' ? [{id: 1, pipeline_id: 1, key: 'new', name: 'New'}] :
+          table === 'crm_opportunities' ? rows : [];
+        return Promise.resolve({data, count: 1, error: null}).then(resolve);
+      },
+    };
+    return builder;
+  }});
+  try {
+    const result = await cloud.listCrmOpportunities({visible_user_id: a});
+    assert.deepEqual(result.map(o => o.id), [1, 2]);
+    assert.ok(calls.some(c => c[0] === 'not' && c[1] === 'owner_id' && c[2] === 'is' && c[3] === null));
+    assert.ok(calls.some(c => c[0] === 'or' && c[1] === `owner_id.eq.${a},created_by.eq.${a}`));
+  } finally { supabase.supabaseAdmin = original; }
+});
+
+test('danh bạ chưa phân công không bị lộ hoặc tự đồng bộ khi người tạo sở hữu chứng nhận cùng tên', async () => {
+  const target = db.createCompany({company_name: 'Unassigned certificate company', created_by: a, email: 'original@example.test'});
+  db.assignCompanyOwner(target, null);
+  const cert = db.createCertificate({ standard: 'FDA', registration_code: 'ASSIGN-LOCK', company_name: 'Unassigned certificate company', company_email: 'new@example.test', registered_at: '2026-01-01', scope: '', service_price: 0, created_by: a });
+  assert.equal(db.getCompany(target).email, 'original@example.test');
+  session(a);
+  assert.equal((await certDetail.GET(req('/'), ctx(cert))).status, 200);
+  assert.equal((await companyDetail.GET(req('/'), ctx(target))).status, 404);
+  assert.equal((await companyStats.GET(req('/api/companies/stats?name=Unassigned%20certificate%20company'))).status, 404);
+  assert.equal((await companyStats.GET(req('/api/companies/stats?name=UNASSIGNED%20CERTIFICATE%20COMPANY'))).status, 404);
+  const list = await (await companies.GET()).json();
+  assert.ok(!list.items.some(row => row.company_name === 'Unassigned certificate company'));
 });

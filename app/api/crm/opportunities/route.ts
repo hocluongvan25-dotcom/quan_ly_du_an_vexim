@@ -22,11 +22,10 @@ export async function GET(req: NextRequest) {
     const stage_filter = (sp.get("stage") as "open" | "won" | "lost" | "all") || "all";
 
     let owner_id: number | null | undefined;
-    if (user.role !== "admin") owner_id = user.id;
-    else if (ownerParam) owner_id = Number(ownerParam);
-    else if (scope === "mine") owner_id = user.id;
+    if (user.role === "admin" && ownerParam) owner_id = Number(ownerParam);
+    else if (user.role === "admin" && scope === "mine") owner_id = user.id;
 
-    const items = await listCrmOpportunities({ pipeline_key, owner_id, q, stage_filter });
+    const items = await listCrmOpportunities({ pipeline_key, owner_id, visible_user_id: user.role === "admin" ? undefined : user.id, q, stage_filter });
     return NextResponse.json({ items, count: items.length });
   } catch (e) {
     if (isCrmSchemaError(e)) {

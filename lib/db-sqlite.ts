@@ -311,6 +311,18 @@ function migrate(db: DatabaseSync) {
 
   const companyColumns = db.prepare("PRAGMA table_info(companies)").all() as Array<{ name: string }>;
   if (!companyColumns.some((c) => c.name === "created_by")) db.exec("ALTER TABLE companies ADD COLUMN created_by INTEGER REFERENCES users(id)");
+  if (!companyColumns.some((c) => c.name === "owner_id")) {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      // Re-check after acquiring the write lock in case another process migrated it.
+      const columns = db.prepare("PRAGMA table_info(companies)").all() as Array<{ name: string }>;
+      if (!columns.some((c) => c.name === "owner_id")) {
+        db.exec("ALTER TABLE companies ADD COLUMN owner_id INTEGER REFERENCES users(id)");
+        db.exec("UPDATE companies SET owner_id = created_by WHERE created_by IS NOT NULL");
+      }
+      db.exec("COMMIT");
+    } catch (error) { db.exec("ROLLBACK"); throw error; }
+  }
 
   const invoiceColumns = db.prepare("PRAGMA table_info(invoices)").all() as Array<{ name: string }>;
   if (!invoiceColumns.some((column) => column.name === "contract_no")) {
@@ -1047,7 +1059,7 @@ export function createCertificate(input: {
         email: (input.company_email || "").trim(),
         address: (input.company_address || "").trim(),
       });
-    } else if (existing && existing.created_by === input.created_by && (input.company_email?.trim() || input.company_address?.trim())) {
+    } else if (existing && existing.owner_id != null && (existing.created_by === input.created_by || existing.owner_id === input.created_by) && (input.company_email?.trim() || input.company_address?.trim())) {
       // Cập nhật email/địa chỉ khi khác; danh bạ chỉ nhận địa chỉ khi còn trống
       const nextAddress = input.company_address?.trim() ? (existing.address || input.company_address.trim()) : existing.address;
       if (!existing.email || existing.email !== (input.company_email || "").trim() || nextAddress !== existing.address) {
@@ -1076,7 +1088,7 @@ function syncCertificateCompany(input: { company_name: string; company_email: st
         company_name: input.company_name.trim(),
         email: input.company_email,
       });
-    } else if (existing && existing.created_by === createdBy && input.company_email) {
+    } else if (existing && existing.owner_id != null && (existing.created_by === createdBy || existing.owner_id === createdBy) && input.company_email) {
       updateCompany(existing.id, {
         company_name: existing.company_name,
         email: input.company_email || existing.email,
@@ -1174,6 +1186,7 @@ export function deleteCertificate(id: number) {
 export type Company = {
   id: number;
   created_by?: number | null;
+  owner_id?: number | null;
   company_name: string;
   email: string;
   phone: string;
@@ -1228,9 +1241,9 @@ export function getCompanyByName(name: string): Company | undefined {
   ) as Company | undefined;
 }
 
-/** Admin-controlled assignment; this is the existing companies.created_by access owner. */
+/** Changing an assignee must not overwrite the original creator. */
 export function assignCompanyOwner(id: number, ownerId: number | null) {
-  db().prepare("UPDATE companies SET created_by = ?, updated_at = datetime('now') WHERE id = ?").run(ownerId, id);
+  db().prepare("UPDATE companies SET owner_id = ?, updated_at = datetime('now') WHERE id = ?").run(ownerId, id);
 }
 
 export function createCompany(input: {
@@ -1246,8 +1259,8 @@ export function createCompany(input: {
   if (!input.company_name?.trim()) throw new Error("COMPANY_NAME_REQUIRED");
   const info = db()
     .prepare(
-      `INSERT INTO companies (company_name, email, phone, tax_code, address, contact_person, notes, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO companies (company_name, email, phone, tax_code, address, contact_person, notes, created_by, owner_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .run(
       input.company_name.trim(),
@@ -1257,6 +1270,7 @@ export function createCompany(input: {
       (input.address || "").trim(),
       (input.contact_person || "").trim(),
       (input.notes || "").trim(),
+      input.created_by ?? null,
       input.created_by ?? null
     );
   return Number(info.lastInsertRowid);
@@ -1561,6 +1575,7 @@ export function getCrmPipelineByKey(key: string): CrmPipeline | undefined {
 export type CrmOppFilter = {
   pipeline_key?: string;
   owner_id?: number | null;
+  visible_user_id?: number;
   q?: string;
   stage_filter?: "open" | "won" | "lost" | "all";
 };
@@ -1575,6 +1590,10 @@ export function listCrmOpportunities(filter: CrmOppFilter = {}): CrmOpportunityE
   if (filter.owner_id !== undefined && filter.owner_id !== null) {
     where.push("o.owner_id = ?");
     params.push(filter.owner_id);
+  }
+  if (filter.visible_user_id !== undefined) {
+    where.push("o.owner_id IS NOT NULL AND (o.owner_id = ? OR o.created_by = ?)");
+    params.push(filter.visible_user_id, filter.visible_user_id);
   }
   if (filter.q) {
     where.push("(o.company_name LIKE ? OR o.contact_name LIKE ? OR o.contact_phone LIKE ? OR o.title LIKE ?)");
@@ -1860,7 +1879,7 @@ export type CrmDashboard = {
 };
 
 export function crmDashboard(filter: { pipeline_key?: string; scope_user_id?: number | null; owner_user_id?: number } = {}): CrmDashboard {
-  const items = listCrmOpportunities({ pipeline_key: filter.pipeline_key, owner_id: filter.owner_user_id });
+  const items = listCrmOpportunities({ pipeline_key: filter.pipeline_key, visible_user_id: filter.owner_user_id });
   const pipes = listCrmPipelines().filter((p) => !filter.pipeline_key || p.key === filter.pipeline_key);
   const monthPrefix = new Date().toISOString().slice(0, 7); // YYYY-MM
 
@@ -1909,9 +1928,9 @@ export function crmDashboard(filter: { pipeline_key?: string; scope_user_id?: nu
      JOIN crm_stages s ON s.id = h.from_stage_id
      JOIN crm_pipelines p ON p.id = s.pipeline_id
      WHERE h.from_stage_id IS NOT NULL AND h.duration_days > 0
-     ${filter.owner_user_id ? "AND h.opportunity_id IN (SELECT id FROM crm_opportunities WHERE owner_id = ?)" : ""}
+     ${filter.owner_user_id ? "AND h.opportunity_id IN (SELECT id FROM crm_opportunities WHERE owner_id IS NOT NULL AND (owner_id = ? OR created_by = ?))" : ""}
      ${filter.pipeline_key ? "AND p.key = ?" : ""}`
-  ).all(...(filter.owner_user_id ? [filter.owner_user_id] : []), ...(filter.pipeline_key ? [filter.pipeline_key] : [])) as any[];
+  ).all(...(filter.owner_user_id ? [filter.owner_user_id, filter.owner_user_id] : []), ...(filter.pipeline_key ? [filter.pipeline_key] : [])) as any[];
   const agg = new Map<string, { pipeline_key: string; pipeline_name: string; stage_key: string; stage_name: string; total: number; n: number }>();
   for (const r of histRows) {
     const k = `${r.pipe_key}:${r.stage_key}`;
@@ -1949,10 +1968,10 @@ export function crmDashboard(filter: { pipeline_key?: string; scope_user_id?: nu
      JOIN crm_stages f ON f.id = h.from_stage_id
      JOIN crm_pipelines p ON p.id = t.pipeline_id
      WHERE t.is_lost = 1
-     ${filter.owner_user_id ? "AND h.opportunity_id IN (SELECT id FROM crm_opportunities WHERE owner_id = ?)" : ""}
+     ${filter.owner_user_id ? "AND h.opportunity_id IN (SELECT id FROM crm_opportunities WHERE owner_id IS NOT NULL AND (owner_id = ? OR created_by = ?))" : ""}
      ${filter.pipeline_key ? "AND p.key = ?" : ""}
      GROUP BY p.key, p.name, f.name ORDER BY c DESC`
-  ).all(...(filter.owner_user_id ? [filter.owner_user_id] : []), ...(filter.pipeline_key ? [filter.pipeline_key] : [])) as any[];
+  ).all(...(filter.owner_user_id ? [filter.owner_user_id, filter.owner_user_id] : []), ...(filter.pipeline_key ? [filter.pipeline_key] : [])) as any[];
   const dropoff = plain(dropRows).map((r: any) => ({
     pipeline_key: String(r.pipe_key), pipeline_name: String(r.pipe_name),
     from_stage: String(r.from_stage), count: Number(r.c),
