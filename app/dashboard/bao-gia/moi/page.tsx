@@ -72,6 +72,18 @@ function NewQuoteInner() {
   const [vatRate, setVatRate] = useState(8);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [linkedQuotes, setLinkedQuotes] = useState<Array<{ id: number; quote_no: string }> | null>(null);
+  const [linkedError, setLinkedError] = useState(false);
+  const opportunityId = sp.get("opportunity");
+  useEffect(() => {
+    if (!opportunityId) return;
+    let alive = true;
+    setLinkedQuotes(null); setLinkedError(false);
+    fetch(`/api/crm/opportunities/${encodeURIComponent(opportunityId)}/quotes`)
+      .then(async (r) => { const d = await r.json(); if (!r.ok || !Array.isArray(d.items)) throw new Error(); if (alive) setLinkedQuotes(d.items); })
+      .catch(() => { if (alive) setLinkedError(true); });
+    return () => { alive = false; };
+  }, [opportunityId]);
 
   // Danh mục doanh nghiệp để tự mapping thông tin khách hàng.
   const [companies, setCompanies] = useState<CompanyOption[]>([]);
@@ -300,6 +312,10 @@ function NewQuoteInner() {
           ⚙️ Bảng giá dịch vụ
         </Link>
       </div>
+
+      {sp.get("opportunity") && <div className="mt-4 rounded-2xl border border-blue-100 bg-blue-50 px-4 py-3 text-sm leading-6 text-blue-900">Báo giá sẽ được liên kết với <Link className="font-bold underline" href={`/dashboard/crm/co-hoi/${encodeURIComponent(sp.get("opportunity") || "")}`}>yêu cầu #{sp.get("opportunity")}</Link>. Tên khách hàng và dịch vụ phải khớp với yêu cầu này.</div>}
+      {linkedError && <p className="mt-2 text-sm text-rose-700" role="alert">Không kiểm tra được các báo giá đã liên kết. Kiểm tra yêu cầu trước khi tiếp tục.</p>}
+      {linkedQuotes && linkedQuotes.length > 0 && <div className="mt-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">Yêu cầu này đã có {linkedQuotes.length} báo giá trong dữ liệu bạn được xem. Hãy kiểm tra để tránh tạo trùng: {linkedQuotes.slice(0, 5).map((q, index) => <span key={q.id}>{index > 0 && ", "}<Link href={`/dashboard/bao-gia/${q.id}`} className="font-semibold underline">{q.quote_no}</Link></span>)}.</div>}
 
       <div className="mt-5 flex flex-wrap items-center gap-2 text-[11px] font-bold">
         {[1, 2].map((n) => (

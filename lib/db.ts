@@ -394,7 +394,7 @@ export async function accountingSummary() {
 
 /* --------------------------- Báo giá dịch vụ --------------------------- */
 
-export async function listQuotes(filter: { template_key?: string; status?: string; q?: string } = {}) {
+export async function listQuotes(filter: { template_key?: string; status?: string; q?: string; opportunity_id?: number; created_by?: number } = {}) {
   return isSupabaseEnabled() ? cloud.listQuotes(filter) : sqlite.listQuotes(filter);
 }
 

@@ -200,6 +200,7 @@ export default function CompanyDetailPage() {
     const query = new URLSearchParams({
       template: standard,
       company: company.company_name,
+      ...(opportunity ? { opportunity: String(opportunity.id) } : {}),
       ...(opportunity?.contact_name ? { name: opportunity.contact_name } : company.contact_person ? { name: company.contact_person } : {}),
       ...(opportunity?.contact_phone ? { phone: opportunity.contact_phone } : company.phone ? { phone: company.phone } : {}),
       ...(opportunity?.contact_email ? { email: opportunity.contact_email } : company.email ? { email: company.email } : {}),
@@ -219,12 +220,12 @@ export default function CompanyDetailPage() {
     <div className="records-page">
       <main className="records-page__inner">
         <Link href="/dashboard/doanh-nghiep" className="inline-flex items-center gap-2 text-sm font-medium text-[#6e6e73] transition hover:text-[#0071e3]">
-          <ArrowLeft className="h-4 w-4" /> Tất cả doanh nghiệp
+          <ArrowLeft className="h-4 w-4" /> Tất cả khách hàng
         </Link>
 
         <header className="mt-5 flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#6e6e73]">Hành trình doanh nghiệp</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#6e6e73]">Hành trình khách hàng</p>
             <h1 className="mt-1 break-words text-3xl font-bold tracking-tight text-[#1d1d1f]">{company.company_name}</h1>
             <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-sm text-[#6e6e73]">
               {company.contact_person && <span className="inline-flex items-center gap-1.5"><Users className="h-4 w-4" />{company.contact_person}</span>}

@@ -27,6 +27,7 @@ import {
   type CrmPipeline,
   type CrmStageHistory,
 } from "@/lib/crm-types";
+import RequestJourney from "@/components/journey/RequestJourney";
 import { formatDate } from "@/lib/utils";
 import { AlertBadges, HealthDot, MoveStageModal, StagePill } from "@/components/crm/CrmWidgets";
 
@@ -253,6 +254,8 @@ export default function OppDetailPage() {
         />
       )}
 
+      <RequestJourney opp={opp} canEdit={permissions.canEdit} isAdmin={permissions.canDelete} />
+
       {/* Pipeline progress */}
       <div className="overflow-x-auto rounded-3xl bg-white p-5 shadow-card">
         <div className="flex min-w-[640px] items-center">
@@ -286,7 +289,7 @@ export default function OppDetailPage() {
 
       <div className="grid gap-5 lg:grid-cols-5">
         {/* Hoạt động */}
-        <div className="space-y-4 lg:col-span-3">
+        <div id="hoat-dong" className="space-y-4 lg:col-span-3">
           {permissions.canEdit && opp.is_open && <ActivityForm oppId={opp.id} currentNext={opp.next_action} currentDate={opp.next_action_date} onDone={load} />}
           <section className="rounded-3xl bg-white p-5 shadow-card">
             <h2 className="font-display text-lg font-bold">Lịch sử chăm sóc ({activities.length})</h2>

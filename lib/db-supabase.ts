@@ -2155,10 +2155,12 @@ export async function nextQuoteNo(): Promise<string> {
   return formatQuoteNo(year, nextQuoteSeq(lastSeq));
 }
 
-async function quoteRows(filter: { template_key?: string; status?: string; q?: string }) {
+async function quoteRows(filter: { template_key?: string; status?: string; q?: string; opportunity_id?: number; created_by?: number }) {
   let query = supabaseAdmin().from("quotes").select("*").order("created_at", { ascending: false }).order("id", { ascending: false });
   if (filter.template_key) query = query.eq("template_key", filter.template_key);
   if (filter.status) query = query.eq("status", filter.status);
+  if (filter.opportunity_id !== undefined) query = query.eq("opportunity_id", filter.opportunity_id);
+  if (filter.created_by !== undefined) query = query.eq("created_by", filter.created_by);
   if (filter.q) {
     const q = filter.q.replace(/[,()*]/g, "");
     if (q) query = query.or(`company_name.ilike.%${q}%,quote_no.ilike.%${q}%,contact_name.ilike.%${q}%`);
@@ -2168,7 +2170,7 @@ async function quoteRows(filter: { template_key?: string; status?: string; q?: s
   return (data || []) as Record<string, any>[];
 }
 
-export async function listQuotes(filter: { template_key?: string; status?: string; q?: string } = {}): Promise<QuoteView[]> {
+export async function listQuotes(filter: { template_key?: string; status?: string; q?: string; opportunity_id?: number; created_by?: number } = {}): Promise<QuoteView[]> {
   const rows = await quoteRows(filter);
   const names = await crmUserNameMap();
   return rows.map((row) => hydrateQuote(row, row.created_by ? names.get(Number(row.created_by)) : undefined));

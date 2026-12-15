@@ -56,7 +56,7 @@ test('expanded desktop is 228px with full branding, labels, account and collapse
   assert.match(html, /w-\[228px\]/); assert.match(html, /data-collapsed="false"/);
   assert.match(html, /Thu gọn thanh menu/); assert.match(html, /aria-expanded="true"/);
   assert.match(html, /Vexim.*Global/); assert.match(html, /Quản trị Vexim/);
-  assert.match(html, /Kế Toán Thu Chi/); assert.match(html, /aria-current="page"/);
+  assert.match(html, /Thanh toán/); assert.match(html, /aria-current="page"/);
 });
 
 test('sidebar uses the neutral Apple-style palette with blue navigation accents', () => {
@@ -71,7 +71,7 @@ test('collapsed desktop is 64px but retains accessible link/logout names and ful
   const html = render({ initialCollapsed: true });
   assert.match(html, /w-\[64px\]/); assert.match(html, /data-collapsed="true"/);
   assert.match(html, /Mở rộng thanh menu/); assert.match(html, /aria-expanded="false"/);
-  assert.match(html, /class="sr-only">Kế Toán Thu Chi/);
+  assert.match(html, /class="sr-only">Thanh toán/);
   assert.match(html, /class="sr-only">Đăng xuất/);
   assert.match(html, /Vexim.*Global/); assert.doesNotMatch(html, /<img/);
   assert.match(html, /aria-label="Quản trị Vexim/);
@@ -107,4 +107,21 @@ test('server layout restores the saved width on first render, avoiding a hydrati
   assert.match(renderToStaticMarkup(Layout({ children: 'Content' })), /data-collapsed="true"/);
   cookie = undefined;
   assert.match(renderToStaticMarkup(Layout({ children: 'Content' })), /data-collapsed="false"/);
+});
+
+test('customer journey navigation is ordered and preserves access on desktop and mobile', () => {
+  locale = 'vi';
+  const routes = ['/dashboard', '/dashboard/doanh-nghiep', '/dashboard/crm/pipeline', '/dashboard/bao-gia', '/dashboard/ke-toan', '/dashboard/ho-so', '/dashboard/canh-bao'];
+  for (const props of [{}, {mobile: true}, {initialCollapsed: true}]) {
+    const html = render(props);
+    const positions = routes.map(route => html.indexOf(`href="${route}"`, html.indexOf('<nav')));
+    assert.ok(positions.every(i => i >= 0));
+    assert.deepEqual(positions, [...positions].sort((a, b) => a - b));
+    assert.match(html, /Khách hàng/);
+    assert.match(html, /Báo cáo &amp; quản trị/);
+  }
+  const spec = render({user: {...user, role: 'specialist'}});
+  assert.ok(!spec.includes('href="/dashboard/ke-toan"'));
+  assert.ok(spec.includes('href="/dashboard/doanh-nghiep"'));
+  locale = 'en'; assert.match(render(), /Customers/); assert.match(render(), /Today’s work/); locale = 'vi';
 });

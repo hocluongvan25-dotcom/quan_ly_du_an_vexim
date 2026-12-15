@@ -2543,7 +2543,7 @@ export function nextQuoteNo(): string {
   return formatQuoteNo(year, nextQuoteSeq(lastSeq));
 }
 
-export function listQuotes(filter: { template_key?: string; status?: string; q?: string } = {}): QuoteView[] {
+export function listQuotes(filter: { template_key?: string; status?: string; q?: string; opportunity_id?: number; created_by?: number } = {}): QuoteView[] {
   const where: string[] = [];
   const params: any[] = [];
   if (filter.template_key) {
@@ -2554,6 +2554,8 @@ export function listQuotes(filter: { template_key?: string; status?: string; q?:
     where.push("q.status = ?");
     params.push(filter.status);
   }
+  if (filter.opportunity_id !== undefined) { where.push("q.opportunity_id = ?"); params.push(filter.opportunity_id); }
+  if (filter.created_by !== undefined) { where.push("q.created_by = ?"); params.push(filter.created_by); }
   const rows = db()
     .prepare(
       `SELECT q.*, u.name AS created_by_name FROM quotes q

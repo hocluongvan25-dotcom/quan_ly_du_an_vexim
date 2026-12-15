@@ -310,3 +310,38 @@ test('danh bạ chưa phân công không bị lộ hoặc tự đồng bộ khi 
   const list = await (await companies.GET()).json();
   assert.ok(!list.items.some(row => row.company_name === 'Unassigned certificate company'));
 });
+
+test('báo giá liên kết theo ID, kiểm tra quyền và không gộp các yêu cầu cùng tên', async () => {
+  const linkedApi = require('../app/api/crm/opportunities/[id]/quotes/route.ts');
+  const own = db.createCrmOpportunity({ pipeline_key: 'FDA', company_name: 'Linked company', owner_id: a }, a);
+  const other = db.createCrmOpportunity({ pipeline_key: 'FDA', company_name: 'Linked company', owner_id: b }, b);
+  const createReq = (body) => new NextRequest('http://localhost/api/quotes', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify(body)});
+  session(a);
+  const input = {template_key:'FDA', company_name:'Linked company', opportunity_id:own};
+  assert.equal((await quoteApi.POST(createReq({...input, opportunity_id:other}))).status, 404);
+  assert.equal((await quoteApi.POST(createReq({...input, opportunity_id:'bad'}))).status, 400);
+  assert.equal((await quoteApi.POST(createReq({...input, template_key:'GACC'}))).status, 409);
+  assert.equal((await quoteApi.POST(createReq({...input, company_name:'Other company'}))).status, 409);
+  const created = await quoteApi.POST(createReq(input));
+  assert.equal(created.status, 200);
+  const quoteId = (await created.json()).id;
+  assert.equal(db.getQuote(quoteId).opportunity_id, own);
+  let listed = (await (await linkedApi.GET(req('/'), ctx(own))).json()).items;
+  assert.deepEqual(listed.map(x => x.id), [quoteId]);
+  session(1, 'admin');
+  const privateQuote = await quoteApi.POST(createReq(input));
+  assert.equal(privateQuote.status, 200);
+  const privateId = (await privateQuote.json()).id;
+  session(a);
+  listed = (await (await linkedApi.GET(req('/'), ctx(own))).json()).items;
+  assert.deepEqual(listed.map(x => x.id), [quoteId]);
+  assert.ok(!listed.some(x => x.id === privateId));
+  assert.equal((await linkedApi.GET(req('/'), ctx(other))).status, 404);
+  const patch = new NextRequest('http://localhost', {method:'PATCH', headers:{'content-type':'application/json'}, body:JSON.stringify({opportunity_id: other})});
+  assert.equal((await quoteDetail.PATCH(patch, ctx(quoteId))).status, 404);
+  session(b);
+  assert.equal((await linkedApi.GET(req('/'), ctx(own))).status, 404);
+  session(1, 'admin');
+  assert.deepEqual((await (await linkedApi.GET(req('/'), ctx(other))).json()).items, []);
+  assert.ok((await (await linkedApi.GET(req('/'), ctx(own))).json()).items.some(x => x.id === quoteId));
+});

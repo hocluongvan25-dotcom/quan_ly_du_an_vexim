@@ -2,6 +2,7 @@ import { canAccessOwned } from "@/lib/data-access";
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { createQuote, isCrmSchemaError, listQuotes, loadQuoteTemplate } from "@/lib/db";
+import { validateQuoteOpportunity } from "@/lib/quote-opportunity";
 import { handleApiError } from "@/lib/api-helpers";
 import { normalizeQuoteItems, prepareQuoteInput } from "@/lib/quotes";
 import {
@@ -97,6 +98,9 @@ export async function POST(req: NextRequest) {
       status: "draft",
       opportunity_id: body.opportunity_id,
     };
+
+    const linkError = await validateQuoteOpportunity(user, prepared.opportunity_id, prepared.company_name, prepared.template_key);
+    if (linkError) return NextResponse.json({ error: linkError.error }, { status: linkError.status });
 
     // Truyền bảng giá đã resolve để các trường client bỏ trống (VAT, hiệu lực, tên dịch vụ) lấy đúng giá trị.
     const id = await createQuote(prepareQuoteInput(prepared, template), user.id);

@@ -182,12 +182,12 @@ export default function CompaniesPage() {
         <header className="rec-head">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#6e6e73]">Vận hành</p>
-            <h1 className="rec-head__title mt-1">Doanh nghiệp</h1>
+            <h1 className="rec-head__title mt-1">Khách hàng</h1>
             <p className="rec-head__sub">Theo dõi hồ sơ, báo giá, chứng nhận và bước tiếp theo tại một nơi.</p>
           </div>
           <div className="rec-head__actions">
             <button className="rec-btn-primary" onClick={() => openCreate()}>
-              <Plus className="h-4 w-4" /> Thêm doanh nghiệp
+              <Plus className="h-4 w-4" /> Thêm khách hàng
             </button>
           </div>
         </header>
@@ -234,7 +234,7 @@ export default function CompaniesPage() {
               <div className="rec-empty__text">
                 {search || onlyUnassigned ? "Thử thay đổi từ khóa hoặc bộ lọc." : "Tạo hồ sơ để bắt đầu theo dõi công việc của khách hàng."}
               </div>
-              {!search && !onlyUnassigned && <button className="rec-btn-primary mt-4" onClick={() => openCreate()}><Plus className="h-4 w-4" /> Thêm doanh nghiệp</button>}
+              {!search && !onlyUnassigned && <button className="rec-btn-primary mt-4" onClick={() => openCreate()}><Plus className="h-4 w-4" /> Thêm khách hàng</button>}
             </div>
           </div>
         ) : (
