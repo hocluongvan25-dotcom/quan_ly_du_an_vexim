@@ -72,19 +72,20 @@ export function Sidebar({ user, initialCollapsed = false, mobile = false, onNavi
   }
   const profile = `${user.name} (${user.role === "admin" ? t("nav.admin") : t("nav.specialist")})`;
 
+  // Follow the customer journey; reporting/configuration comes after daily work.
   const NAV = [
-    { href: "/dashboard", labelKey: "nav.overview", icon: LayoutDashboard, adminOnly: false },
-    { href: "/dashboard/tong-quan", labelKey: "Toàn cảnh", icon: Globe, adminOnly: true },
-    { href: "/dashboard/crm", labelKey: "CRM", icon: Briefcase, adminOnly: false },
-    { href: "/dashboard/crm/pipeline", labelKey: "Pipeline", icon: KanbanSquare, adminOnly: false },
-    { href: "/dashboard/ho-so", labelKey: "nav.records", icon: FileBadge2, adminOnly: false },
-    { href: "/dashboard/bao-gia", labelKey: "Báo giá", icon: FileText, adminOnly: false },
-    { href: "/dashboard/bao-gia/bang-gia", labelKey: "Bảng Giá Dịch Vụ", icon: Tags, adminOnly: true },
-    { href: "/dashboard/ke-toan", labelKey: "Kế Toán Thu Chi", icon: ReceiptText, adminOnly: true },
-    { href: "/dashboard/doanh-nghiep", labelKey: "Doanh nghiệp", icon: Building2, adminOnly: false },
-    { href: "/dashboard/canh-bao", labelKey: "Cảnh báo hết hạn", icon: Bell, adminOnly: false },
-    { href: "/dashboard/doanh-thu", labelKey: "nav.revenue", icon: BarChart3, adminOnly: true },
-    { href: "/dashboard/nguoi-dung", labelKey: "nav.users", icon: Users, adminOnly: true },
+    { href: "/dashboard", labelKey: "nav.today", icon: LayoutDashboard, adminOnly: false, group: "work" },
+    { href: "/dashboard/doanh-nghiep", labelKey: "nav.customers", icon: Building2, adminOnly: false, group: "work" },
+    { href: "/dashboard/crm/pipeline", labelKey: "nav.requests", icon: KanbanSquare, adminOnly: false, group: "work" },
+    { href: "/dashboard/bao-gia", labelKey: "nav.quotes", icon: FileText, adminOnly: false, group: "work" },
+    { href: "/dashboard/ke-toan", labelKey: "nav.payments", icon: ReceiptText, adminOnly: true, group: "work" },
+    { href: "/dashboard/ho-so", labelKey: "nav.deliveryRecords", icon: FileBadge2, adminOnly: false, group: "work" },
+    { href: "/dashboard/canh-bao", labelKey: "nav.renewals", icon: Bell, adminOnly: false, group: "work" },
+    { href: "/dashboard/crm", labelKey: "nav.requestsSummary", icon: Briefcase, adminOnly: false, group: "management" },
+    { href: "/dashboard/tong-quan", labelKey: "nav.managementOverview", icon: Globe, adminOnly: true, group: "management" },
+    { href: "/dashboard/doanh-thu", labelKey: "nav.revenue", icon: BarChart3, adminOnly: true, group: "management" },
+    { href: "/dashboard/bao-gia/bang-gia", labelKey: "nav.priceList", icon: Tags, adminOnly: true, group: "management" },
+    { href: "/dashboard/nguoi-dung", labelKey: "nav.users", icon: Users, adminOnly: true, group: "management" },
   ];
 
   async function logout() {
@@ -125,23 +126,30 @@ export function Sidebar({ user, initialCollapsed = false, mobile = false, onNavi
       <nav id={navId} aria-label={t("nav.mainNavigation")} onScroll={() => setHint(null)}
         className={cn("min-h-0 flex-1 space-y-1 overflow-y-auto py-3", collapsed ? "px-2" : "px-3")}
       >
-        {NAV.filter((i) => !i.adminOnly || user.role === "admin").map((item) => {
-          const active = isSidebarItemActive(pathname, item.href);
-          const Icon = item.icon;
-          const label = item.labelKey.includes(" ") ? item.labelKey : t(item.labelKey);
-          return (
-            <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined}
-              {...hintEvents(item.href, label)}
-              onClick={() => { setHint(null); onNavigate?.(); }}
-              className={cn("flex min-h-10 items-center rounded-xl text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#0071e3]",
-                collapsed ? "justify-center px-2 py-2.5" : "gap-2.5 px-2.5 py-2.5",
-                active ? "bg-[#e8f2ff] text-[#075fbd] shadow-sm" : "text-[#424245] hover:bg-white hover:text-[#1d1d1f]")}
-            >
-              <Icon aria-hidden="true" className={cn("h-[18px] w-[18px] shrink-0", active ? "text-[#0071e3]" : "text-[#8e8e93]")} />
-              <span className={collapsed ? "sr-only" : "min-w-0"}>{label}</span>
-            </Link>
-          );
-        })}
+        {(["work", "management"] as const).map((group) => (
+          <div key={group} className={group === "management" ? "mt-4 border-t border-[#e5e5ea] pt-3" : ""}>
+            <div className={collapsed ? "sr-only" : "px-2.5 pb-1 text-[10px] font-bold uppercase tracking-[.1em] text-[#86868b]"}>
+              {t(group === "work" ? "nav.journey" : "nav.management")}
+            </div>
+            {NAV.filter((i) => i.group === group && (!i.adminOnly || user.role === "admin")).map((item) => {
+              const active = isSidebarItemActive(pathname, item.href);
+              const Icon = item.icon;
+              const label = t(item.labelKey);
+              return (
+                <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined}
+                  {...hintEvents(item.href, label)}
+                  onClick={() => { setHint(null); onNavigate?.(); }}
+                  className={cn("flex min-h-10 items-center rounded-xl text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#0071e3]",
+                    collapsed ? "justify-center px-2 py-2.5" : "gap-2.5 px-2.5 py-2.5",
+                    active ? "bg-[#e8f2ff] text-[#075fbd] shadow-sm" : "text-[#424245] hover:bg-white hover:text-[#1d1d1f]")}
+                >
+                  <Icon aria-hidden="true" className={cn("h-[18px] w-[18px] shrink-0", active ? "text-[#0071e3]" : "text-[#8e8e93]")} />
+                  <span className={collapsed ? "sr-only" : "min-w-0"}>{label}</span>
+                </Link>
+              );
+            })}
+          </div>
+        ))}
       </nav>
       <div className={cn("shrink-0 border-t border-[#e5e5ea] py-3", collapsed ? "px-2" : "px-3")}>
         {collapsed ? <div role="group" tabIndex={0} aria-label={profile} {...hintEvents("profile", profile)}

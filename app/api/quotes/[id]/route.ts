@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { deleteQuote, duplicateQuote, getQuote, isCrmSchemaError, loadQuoteTemplate, setQuoteStatus, updateQuote } from "@/lib/db";
+import { validateQuoteOpportunity } from "@/lib/quote-opportunity";
 import { handleApiError } from "@/lib/api-helpers";
 import { isQuoteStatus, normalizeQuoteItems, prepareQuoteInput } from "@/lib/quotes";
 import type { SessionUser } from "@/lib/types";
@@ -109,6 +110,12 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       opportunity_id: body.opportunity_id === undefined ? current.opportunity_id : body.opportunity_id,
     };
 
+    // Preserve existing legacy links when editing unrelated fields. Re-validate
+    // whenever a user changes the linked ID, customer, or service.
+    if (body.opportunity_id !== undefined || body.company_name !== undefined || body.template_key !== undefined) {
+      const linkError = await validateQuoteOpportunity(user, merged.opportunity_id, merged.company_name, merged.template_key);
+      if (linkError) return NextResponse.json({ error: linkError.error }, { status: linkError.status });
+    }
     await updateQuote(id, prepareQuoteInput(merged));
     const item = await getQuote(id);
     return NextResponse.json({ success: true, item });

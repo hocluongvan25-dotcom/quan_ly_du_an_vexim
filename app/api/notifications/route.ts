@@ -45,7 +45,7 @@ export async function GET(req: NextRequest) {
     try {
       openOpps = await listCrmOpportunities({
         stage_filter: "open",
-        owner_id: scope === "mine" ? user.id : undefined,
+        visible_user_id: scope === "mine" ? user.id : undefined,
       });
     } catch (error) {
       if (!isCrmSchemaError(error)) throw error;
@@ -64,9 +64,9 @@ export async function GET(req: NextRequest) {
 
     let missingRecords: Array<ReturnType<typeof slimOpp> & { waiting_days: number }> = [];
     try {
-      const wonOpps = await listCrmOpportunities({ stage_filter: "won" });
+      const wonOpps = await listCrmOpportunities({ stage_filter: "won", visible_user_id: scope === "mine" ? user.id : undefined });
       const targets = wonOpps.filter((opp) =>
-        (scope !== "mine" || opp.owner_id === user.id) && ["FDA", "GACC"].includes(opp.pipeline_key)
+        ["FDA", "GACC"].includes(opp.pipeline_key)
       );
       if (targets.length) {
         const certificates = await listCertificates().catch(() => [] as Awaited<ReturnType<typeof listCertificates>>);

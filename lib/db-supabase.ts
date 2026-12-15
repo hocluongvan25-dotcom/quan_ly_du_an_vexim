@@ -497,7 +497,7 @@ export async function createCertificate(input: {
     const existing = await getCompanyByName(input.company_name.trim());
     if (!existing && input.company_name.trim()) {
       await createCompany({ created_by: input.created_by, company_name: input.company_name.trim(), email: (input.company_email || "").trim(), address: (input.company_address || "").trim() });
-    } else if (existing && existing.created_by === input.created_by && (input.company_email?.trim() || input.company_address?.trim())) {
+    } else if (existing && existing.owner_id != null && (existing.created_by === input.created_by || existing.owner_id === input.created_by) && (input.company_email?.trim() || input.company_address?.trim())) {
       await updateCompany(existing.id, {
         company_name: existing.company_name,
         email: (input.company_email || "").trim() || existing.email,
@@ -517,7 +517,7 @@ async function syncCertificateCompany(input: { company_name: string; company_ema
     const existing = await getCompanyByName(input.company_name.trim());
     if (!existing && input.company_name.trim()) {
       await createCompany({ created_by: createdBy, company_name: input.company_name.trim(), email: input.company_email, address: input.company_address || "" });
-    } else if (existing && existing.created_by === createdBy && (input.company_email || input.company_address?.trim())) {
+    } else if (existing && existing.owner_id != null && (existing.created_by === createdBy || existing.owner_id === createdBy) && (input.company_email || input.company_address?.trim())) {
       await updateCompany(existing.id, {
         company_name: existing.company_name,
         email: input.company_email || existing.email,
@@ -624,6 +624,7 @@ export async function deleteCertificate(id: number) {
 export type Company = {
   id: number;
   created_by?: number | null;
+  owner_id?: number | null;
   company_name: string;
   email: string;
   phone: string;
@@ -639,6 +640,7 @@ function mapCompany(row: Record<string, unknown>): Company {
   return {
     id: Number(row.id),
     created_by: row.created_by == null ? null : Number(row.created_by),
+    owner_id: row.owner_id == null ? null : Number(row.owner_id),
     company_name: String(row.company_name || ""),
     email: String(row.email || ""),
     phone: String(row.phone || ""),
@@ -731,6 +733,11 @@ export async function getCompanyByName(name: string): Promise<Company | undefine
   }
 }
 
+export async function assignCompanyOwner(id: number, ownerId: number | null) {
+  const { error } = await supabaseAdmin().from("companies").update({ owner_id: ownerId, updated_at: new Date().toISOString() }).eq("id", id);
+  if (error) assertNoSupabaseError(error, "companies");
+}
+
 export async function createCompany(input: {
   company_name: string;
   email?: string;
@@ -746,6 +753,7 @@ export async function createCompany(input: {
     .from("companies")
     .insert({
       created_by: input.created_by ?? null,
+      owner_id: input.created_by ?? null,
       company_name: input.company_name.trim(),
       email: (input.email || "").trim(),
       phone: (input.phone || "").trim(),
@@ -1122,6 +1130,7 @@ export async function getCrmPipelineByKey(key: string): Promise<CrmPipeline | un
 export type CrmOppFilterCloud = {
   pipeline_key?: string;
   owner_id?: number | null;
+  visible_user_id?: number;
   q?: string;
   stage_filter?: "open" | "won" | "lost" | "all";
 };
@@ -1135,8 +1144,9 @@ export async function listCrmOpportunities(filter: CrmOppFilterCloud = {}): Prom
     query = query.eq("pipeline_id", pipe.id);
   }
   if (filter.owner_id !== undefined && filter.owner_id !== null) query = query.eq("owner_id", filter.owner_id);
+  if (filter.visible_user_id !== undefined) query = query.not("owner_id", "is", null).or(`owner_id.eq.${filter.visible_user_id},created_by.eq.${filter.visible_user_id}`);
   if (filter.q) {
-    const q = filter.q.replace(/[%_]/g, "");
+    const q = filter.q.replace(/[%_(),.]/g, " ").trim();
     query = query.or(`company_name.ilike.%${q}%,contact_name.ilike.%${q}%,contact_phone.ilike.%${q}%,title.ilike.%${q}%`);
   }
   const { data, error } = await query;
@@ -1144,6 +1154,8 @@ export async function listCrmOpportunities(filter: CrmOppFilterCloud = {}): Prom
   const names = await crmUserNameMap();
   let items: CrmOpportunityEnriched[] = [];
   for (const row of data || []) {
+    // Defense in depth if the remote query is misconfigured or changes.
+    if (filter.visible_user_id !== undefined && (row.owner_id == null || (Number(row.owner_id) !== filter.visible_user_id && Number(row.created_by) !== filter.visible_user_id))) continue;
     const pipe = pipeById.get(Number(row.pipeline_id));
     const stage = stageById.get(Number(row.stage_id));
     if (!pipe || !stage) continue;
@@ -1430,7 +1442,7 @@ export type CrmDashboardCloud = {
 
 export async function crmDashboard(filter: { pipeline_key?: string; scope_user_id?: number | null; owner_user_id?: number } = {}): Promise<CrmDashboardCloud> {
   const sb = supabaseAdmin();
-  const items = await listCrmOpportunities({ pipeline_key: filter.pipeline_key, owner_id: filter.owner_user_id });
+  const items = await listCrmOpportunities({ pipeline_key: filter.pipeline_key, visible_user_id: filter.owner_user_id });
   const pipes = (await listCrmPipelines()).filter((p) => !filter.pipeline_key || p.key === filter.pipeline_key);
   const monthPrefix = new Date().toISOString().slice(0, 7);
 
@@ -2143,10 +2155,12 @@ export async function nextQuoteNo(): Promise<string> {
   return formatQuoteNo(year, nextQuoteSeq(lastSeq));
 }
 
-async function quoteRows(filter: { template_key?: string; status?: string; q?: string }) {
+async function quoteRows(filter: { template_key?: string; status?: string; q?: string; opportunity_id?: number; created_by?: number }) {
   let query = supabaseAdmin().from("quotes").select("*").order("created_at", { ascending: false }).order("id", { ascending: false });
   if (filter.template_key) query = query.eq("template_key", filter.template_key);
   if (filter.status) query = query.eq("status", filter.status);
+  if (filter.opportunity_id !== undefined) query = query.eq("opportunity_id", filter.opportunity_id);
+  if (filter.created_by !== undefined) query = query.eq("created_by", filter.created_by);
   if (filter.q) {
     const q = filter.q.replace(/[,()*]/g, "");
     if (q) query = query.or(`company_name.ilike.%${q}%,quote_no.ilike.%${q}%,contact_name.ilike.%${q}%`);
@@ -2156,7 +2170,7 @@ async function quoteRows(filter: { template_key?: string; status?: string; q?: s
   return (data || []) as Record<string, any>[];
 }
 
-export async function listQuotes(filter: { template_key?: string; status?: string; q?: string } = {}): Promise<QuoteView[]> {
+export async function listQuotes(filter: { template_key?: string; status?: string; q?: string; opportunity_id?: number; created_by?: number } = {}): Promise<QuoteView[]> {
   const rows = await quoteRows(filter);
   const names = await crmUserNameMap();
   return rows.map((row) => hydrateQuote(row, row.created_by ? names.get(Number(row.created_by)) : undefined));

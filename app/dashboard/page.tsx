@@ -6,6 +6,7 @@ import { formatDate, formatVnd, remainingDays, statusLabel, getValidityYears } f
 import { certificateRecordState } from "@/lib/certificate-workflow";
 import { AlertTriangle, FileBadge2, ShieldCheck, Wallet } from "lucide-react";
 import { useI18n } from "@/lib/i18n/context";
+import TodayWork from "@/components/dashboard/TodayWork";
 import type { Certificate } from "@/lib/types";
 
 type Stats = {
@@ -14,16 +15,20 @@ type Stats = {
 };
 
 export default function DashboardPage() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [items, setItems] = useState<Certificate[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
+  const [recordsLoading, setRecordsLoading] = useState(true);
+  const [recordsError, setRecordsError] = useState(false);
   const [role, setRole] = useState<string>("");
   const [userName, setUserName] = useState<string>("");
 
   useEffect(() => {
     fetch("/api/certificates")
-      .then((r) => r.json())
-      .then((d) => setItems(d.items || []));
+      .then(async (r) => { const d = await r.json(); if (!r.ok || !Array.isArray(d.items)) throw new Error("Không tải được hồ sơ"); return d; })
+      .then((d) => setItems(d.items))
+      .catch(() => setRecordsError(true))
+      .finally(() => setRecordsLoading(false));
     fetch("/api/revenue")
       .then((r) => r.json())
       .then((d) => {
@@ -49,10 +54,13 @@ export default function DashboardPage() {
         <p className="text-xs font-semibold uppercase tracking-[0.24em] text-teal-700">
           {t("nav.hello")}, {userName}
         </p>
-        <h1 className="mt-1 font-display text-3xl font-extrabold text-navy-900">{t("dashboard.overview")}</h1>
-        <p className="mt-1 text-sm text-navy-900/60">{t("dashboard.flexibleDesc")}</p>
+        <h1 className="mt-1 font-display text-3xl font-extrabold text-navy-900">{t("nav.today")}</h1>
+        <p className="mt-1 text-sm text-navy-900/60">{locale === "en" ? "Start with the next action, then follow each customer request." : "Bắt đầu từ việc cần làm, sau đó theo dõi từng yêu cầu của khách hàng."}</p>
       </div>
 
+      <TodayWork />
+      <div><h2 className="text-lg font-bold text-[#172b42]">{locale === "en" ? "Records overview" : "Tổng quan hồ sơ"}</h2><p className="mt-1 text-sm text-slate-500">{locale === "en" ? "Based on records you can access." : "Dữ liệu theo quyền truy cập của bạn."}</p></div>
+      {recordsLoading ? <p className="text-sm text-slate-500">{locale === "en" ? "Loading records…" : "Đang tải hồ sơ…"}</p> : recordsError ? <p className="text-sm text-rose-700" role="alert">{locale === "en" ? "Could not load records. Please refresh." : "Không tải được hồ sơ. Vui lòng tải lại trang."}</p> : <>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Stat
           icon={<FileBadge2 className="h-5 w-5" />}
@@ -81,8 +89,8 @@ export default function DashboardPage() {
         <Stat
           icon={<Wallet className="h-5 w-5" />}
           label={role === "admin" ? t("dashboard.recordedRevenue") : t("dashboard.role")}
-          value={role === "admin" ? formatVnd(stats?.total || 0) : t("dashboard.specialist")}
-          hint={role === "admin" ? t("dashboard.publishedRecords", { count: stats?.count || 0 }) : t("dashboard.specialistHint")}
+          value={role === "admin" ? (stats ? formatVnd(stats.total) : "—") : t("dashboard.specialist")}
+          hint={role === "admin" ? (stats ? t("dashboard.publishedRecords", { count: stats.count }) : (locale === "en" ? "Revenue data unavailable" : "Chưa tải được dữ liệu doanh thu")) : t("dashboard.specialistHint")}
         />
       </div>
 
@@ -107,7 +115,7 @@ export default function DashboardPage() {
                 </tr>
               </thead>
               <tbody>
-                {items.slice(0, 8).map((c) => {
+                {[...items].filter((c) => c.status === "published" || c.status === "expired").sort((a, b) => remainingDays(a.expires_at) - remainingDays(b.expires_at)).slice(0, 8).map((c) => {
                   const left = remainingDays(c.expires_at);
                   const vy = getValidityYears(c);
                   return (
@@ -146,6 +154,7 @@ export default function DashboardPage() {
         </section>
 
       </div>
+      </>}
     </div>
   );
 }

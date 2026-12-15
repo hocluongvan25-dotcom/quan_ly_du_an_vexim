@@ -124,6 +124,7 @@ update public.certificates set validity_years = 5 where standard='GACC' and (val
 create table if not exists public.companies (
   id bigint generated always as identity primary key,
   created_by bigint references public.staff_users(id),
+  owner_id bigint references public.staff_users(id) on delete set null,
   company_name text unique not null,
   email text not null default '',
   phone text not null default '',

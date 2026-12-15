@@ -8,6 +8,7 @@
 - Mục **Bảng giá** (`/dashboard/bao-gia/bang-gia`, chỉ admin) dùng để chỉnh mẫu FDA/GACC trong app.
 - Hóa đơn được tách khỏi trang lưu hồ sơ và quản lý tại **Kế toán** (`/dashboard/ke-toan/hoa-don`); trang `/dashboard/ke-toan/hoa-don/moi` chọn hồ sơ chứng nhận làm chứng từ gốc.
 - Quyền hiện tại được giữ: specialist không thấy menu chỉ dành cho admin. Mục đang chọn cũng được đánh dấu ở các trang con của báo giá/kế toán/doanh nghiệp.
+- Thứ tự menu được tổ chức theo hành trình: Việc hôm nay, Khách hàng, Nhu cầu & tư vấn, Báo giá, Thanh toán (Admin), Hồ sơ thực hiện, Duy trì & gia hạn; báo cáo và cấu hình nằm riêng. Nhãn Khách hàng vẫn dẫn tới `/dashboard/doanh-nghiep`.
 - Sidebar không cần migration; phân quyền dữ liệu dùng migration `20261214_company_owner.sql`.
 
 Kiểm tra tự động: `node --test tests/sidebar.test.cjs`; kiểm tra toàn bộ: `node --test tests/*.test.cjs`, `npx tsc --noEmit`, `npm run build`.

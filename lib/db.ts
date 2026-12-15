@@ -133,6 +133,10 @@ export async function getCompanyByName(name: string) {
   return isSupabaseEnabled() ? cloud.getCompanyByName(name) : sqlite.getCompanyByName(name);
 }
 
+export async function assignCompanyOwner(id: number, ownerId: number | null) {
+  return isSupabaseEnabled() ? cloud.assignCompanyOwner(id, ownerId) : sqlite.assignCompanyOwner(id, ownerId);
+}
+
 export async function createCompany(input: {
   company_name: string;
   email?: string;
@@ -198,6 +202,7 @@ export async function createExpiryNotification(input: {
 export type CrmOppFilter = {
   pipeline_key?: string;
   owner_id?: number | null;
+  visible_user_id?: number;
   q?: string;
   stage_filter?: "open" | "won" | "lost" | "all";
 };
@@ -389,7 +394,7 @@ export async function accountingSummary() {
 
 /* --------------------------- Báo giá dịch vụ --------------------------- */
 
-export async function listQuotes(filter: { template_key?: string; status?: string; q?: string } = {}) {
+export async function listQuotes(filter: { template_key?: string; status?: string; q?: string; opportunity_id?: number; created_by?: number } = {}) {
   return isSupabaseEnabled() ? cloud.listQuotes(filter) : sqlite.listQuotes(filter);
 }
 

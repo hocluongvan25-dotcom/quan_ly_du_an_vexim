@@ -556,8 +556,8 @@ export function validateTransition(input: {
 /**
  * Phân quyền CRM:
  * - admin: toàn quyền (xem/sửa/xóa/chuyển owner mọi cơ hội)
- * - specialist: xem tất cả (minh bạch team), nhưng chỉ tạo + sửa +
- *   chuyển giai đoạn + ghi hoạt động trên cơ hội MÌNH LÀ OWNER. Không xóa, không đổi owner.
+ * - specialist: xem cơ hội đã phân công nếu mình là người tạo hoặc owner.
+ *   Chỉ owner được sửa, chuyển giai đoạn và ghi hoạt động; không xóa, không đổi owner.
  */
 export function canMutateOpportunity(user: SessionUser, opp: CrmOpportunity): boolean {
   if (user.role === "admin") return true;
